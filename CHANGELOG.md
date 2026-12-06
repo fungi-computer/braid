@@ -1,5 +1,12 @@
 # @fungi.computer/braid
 
+## 0.6.42
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/agar@0.37.0
+
 ## 0.6.41
 
 ### Patch Changes
