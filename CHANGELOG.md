@@ -1,5 +1,12 @@
 # @fungi.computer/braid
 
+## 0.6.57
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/mycelium@0.6.6
+
 ## 0.6.56
 
 ### Patch Changes
