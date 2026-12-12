@@ -1,5 +1,14 @@
 # @fungi.computer/braid
 
+## 0.6.61
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/puffball@0.22.7
+  - @fungi.computer/agar@0.41.3
+  - @fungi.computer/mycelium@0.6.8
+
 ## 0.6.60
 
 ### Patch Changes
