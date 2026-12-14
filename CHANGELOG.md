@@ -1,5 +1,11 @@
 # @fungi.computer/braid
 
+## 0.6.67
+
+### Patch Changes
+
+- @fungi.computer/agar@0.43.3
+
 ## 0.6.66
 
 ### Patch Changes
