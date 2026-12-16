@@ -8,6 +8,8 @@ export type PortSchema = {
     "string" | "number" | "integer" | "boolean" | "array" | "object" | "null";
   readonly format?: string;
   readonly description?: string;
+  /** Informational annotation emitted by maintained readonly DTOs. */
+  readonly readOnly?: boolean;
   readonly title?: string;
   readonly enum?: Json[];
   readonly const?: Json;
@@ -55,6 +57,7 @@ const portSchema: S.Codec<PortSchema> = S.Struct({
   ),
   title: S.optionalKey(S.String),
   description: S.optionalKey(S.String),
+  readOnly: S.optionalKey(S.Boolean),
   const: S.optionalKey(S.Json),
   default: S.optionalKey(S.Json),
   pattern: S.optionalKey(S.String),

@@ -1,3 +1,5 @@
+import * as S from "effect/Schema";
+import { z } from "zod";
 import { expect, it } from "vitest";
 import {
   catalogMethods,
@@ -86,4 +88,14 @@ it("calls a scalar App API through value and preserves whole success or refusal 
       destination: { path: "relative.png" },
     }),
   ).toBeUndefined();
+});
+
+it("accepts maintained readonly DTO annotations while refusing unknown assertions", () => {
+  const projection = z.toJSONSchema(z.object({ id: z.string() }).readonly(), {
+    target: "draft-7",
+  });
+  delete projection.$schema;
+  const dto = S.decodeUnknownSync(S.Record(S.String, S.Json))(projection);
+  expect(parseProjection(dto).readOnly).toBe(true);
+  expect(() => parseProjection({ ...dto, inventedAssertion: true })).toThrow();
 });
