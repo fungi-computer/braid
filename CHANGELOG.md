@@ -1,5 +1,13 @@
 # @fungi.computer/braid
 
+## 0.7.2
+
+### Patch Changes
+
+- Changes since 0.7.1:
+
+  - fix(oyster): preserve repository key scope in workflow nodes
+
 ## 0.7.1
 
 ### Patch Changes

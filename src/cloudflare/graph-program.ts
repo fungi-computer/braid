@@ -226,13 +226,14 @@ export async function runGraphWorkflow(
     code: string,
     cause?: unknown,
     poll?: number,
+    message?: string,
   ): Promise<never> => {
     await dispatcher.recordEvent({
       ...baseEvent(node, "failed", 0, poll),
       refusal: code,
-      errorMessage: code.replaceAll("_", " "),
+      errorMessage: message ?? code.replaceAll("_", " "),
     });
-    const refusal = new NonRetryableError(code);
+    const refusal = new NonRetryableError(message ?? code);
     if (cause !== undefined) refusal.cause = cause;
     throw refusal;
   };
@@ -291,7 +292,14 @@ export async function runGraphWorkflow(
       await dispatcher.beforeNode(baseEvent(node, "running")),
       { onExcessProperty: "error" },
     );
-    if (admission.kind === "refused") return fail(node, admission.code);
+    if (admission.kind === "refused")
+      return fail(
+        node,
+        admission.code,
+        undefined,
+        undefined,
+        admission.message,
+      );
     switch (node.kind) {
       case "code": {
         if (!codeExecution) return fail(node, "code_execution_unavailable");
@@ -392,7 +400,7 @@ export async function runGraphWorkflow(
                 return fail(node, "invalid_output", cause, poll);
               }
               if (result.kind === "refused")
-                return fail(node, result.code, undefined, poll);
+                return fail(node, result.code, undefined, poll, result.message);
               if (result.kind === "pending") {
                 await dispatcher.recordEvent(
                   baseEvent(node, "waiting", ctx.attempt, poll),

@@ -117,12 +117,19 @@ const refusalCodes = [
   "invalid_input",
   "invalid_output",
   "revoked",
+  "repository_scope_unsupported",
   "member_revoked",
   "workflow_run_revoked",
   "computer_revoked",
   "budget_exhausted",
   "unknown_method",
 ] as const;
+const nodeRefusalSchema = S.Struct({
+  kind: S.Literal("refused"),
+  code: S.Literals(refusalCodes),
+  /** Plain cause supplied by the authority owner, not a generic runtime exception. */
+  message: S.optionalKey(S.String.check(S.isMaxLength(1024))),
+});
 export const dispatchResultSchema = S.Union([
   S.Struct({
     kind: S.Literal("complete"),
@@ -130,7 +137,7 @@ export const dispatchResultSchema = S.Union([
     costMilliunits: natural,
     row: S.optionalKey(resultRowSchemaV1),
   }),
-  S.Struct({ kind: S.Literal("refused"), code: S.Literals(refusalCodes) }),
+  nodeRefusalSchema,
   S.Struct({ kind: S.Literal("pending_approval"), actionId: id }),
   /**
    * The App accepted the work and it is still running. The engine calls the
@@ -148,7 +155,7 @@ export type DispatchResult = typeof dispatchResultSchema.Type;
 /** Live admission before any node kind; refusals use the engine's sole vocabulary. */
 export const nodeAdmissionResultSchema = S.Union([
   S.Struct({ kind: S.Literal("admitted") }),
-  S.Struct({ kind: S.Literal("refused"), code: S.Literals(refusalCodes) }),
+  nodeRefusalSchema,
 ]);
 export type NodeAdmissionResult = typeof nodeAdmissionResultSchema.Type;
 
