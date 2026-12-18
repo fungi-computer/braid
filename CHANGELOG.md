@@ -1,5 +1,28 @@
 # @fungi.computer/braid
 
+## 0.8.0
+
+### Minor Changes
+
+- Changes since 0.7.9:
+
+  - fix(repository): mark stranger required for braid, computer and veil
+  - feat(repository): prove the seven remaining public packages with the
+    stranger pack check
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.45.2
+  - @fungi.computer/almanac@0.2.2
+  - @fungi.computer/gills@0.4.1
+  - @fungi.computer/puffball@0.26.0
+  - @fungi.computer/watchdog@0.2.5
+  - @fungi.computer/mycelium@0.6.18
+
 ## 0.7.9
 
 ### Patch Changes
