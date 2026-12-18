@@ -1,5 +1,11 @@
 # @fungi.computer/braid
 
+## 0.8.1
+
+### Patch Changes
+
+- @fungi.computer/mycelium@0.6.19
+
 ## 0.8.0
 
 ### Minor Changes
