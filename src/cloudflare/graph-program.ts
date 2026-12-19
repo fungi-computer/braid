@@ -237,7 +237,10 @@ export async function runGraphWorkflow(
       refusal: code,
       errorMessage: message ?? code.replaceAll("_", " "),
     });
-    const refusal = new NonRetryableError(message ?? code);
+    // Guest-owned Code text belongs only to its event; App refusals are owner-admitted.
+    const refusal = new NonRetryableError(
+      code === "guest_exception" ? code : (message ?? code),
+    );
     if (cause !== undefined) refusal.cause = cause;
     throw refusal;
   };

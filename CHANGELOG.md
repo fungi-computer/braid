@@ -1,5 +1,13 @@
 # @fungi.computer/braid
 
+## 0.9.1
+
+### Patch Changes
+
+- Changes since 0.9.0:
+
+  - fix(braid): keep thrown Code text in Team run events
+
 ## 0.9.0
 
 ### Minor Changes
