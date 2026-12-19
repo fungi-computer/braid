@@ -1,6 +1,10 @@
 import * as S from "effect/Schema";
 import * as Effect from "effect/Effect";
-import { executeCode, type CodeExecution } from "../code-execution.js";
+import {
+  executeCode,
+  type CodeExecution,
+  type CodeOutcome,
+} from "../code-execution.js";
 import type { ResultRow } from "@fungi.computer/gills";
 import type { WorkflowStep } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
@@ -307,7 +311,11 @@ export async function runGraphWorkflow(
         const outcome = await step.do(
           name,
           { retries: { limit: 0, delay: "1 second" } },
-          async (ctx) => {
+          async (
+            ctx,
+          ): Promise<
+            CodeOutcome | Readonly<{ kind: "refused"; code: "invalid_input" }>
+          > => {
             await dispatcher.recordEvent(
               baseEvent(node, "running", ctx.attempt),
             );
@@ -327,7 +335,14 @@ export async function runGraphWorkflow(
             );
           },
         );
-        if (outcome.kind === "refused") return fail(node, outcome.code);
+        if (outcome.kind === "refused")
+          return fail(
+            node,
+            outcome.code,
+            undefined,
+            undefined,
+            "message" in outcome ? outcome.message : undefined,
+          );
         values[node.id] = await step.do(name + ":complete", () =>
           complete(node, outcome.ports),
         );

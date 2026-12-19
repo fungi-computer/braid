@@ -16,8 +16,40 @@ export type CodeFailure =
   | "sandbox_failed"
   | "invalid_output"
   | "result_limit";
-export type CodeOutcome =
-  CodeResult | Readonly<{ kind: "refused"; code: CodeFailure }>;
+/**
+ * The Team's own `Error` text from a Code step that threw, shown back to that
+ * Team only. It is the one open string a Code step's outcome carries; every
+ * other refusal is the closed `code`.
+ */
+export const CODE_THROWN_MESSAGE_LIMIT = 300;
+export type CodeRefusal = {
+  kind: "refused";
+  code: CodeFailure;
+  message?: string;
+};
+export type CodeOutcome = CodeResult | Readonly<CodeRefusal>;
+/**
+ * What the Team's code threw, bounded and without control characters. A throw
+ * that came from the platform (a capability or transport envelope) is not the
+ * Team's text and is never repeated.
+ */
+const thrownMessage = (failure: SandboxFailure): string | undefined => {
+  if (failure._tag !== "GuestThrew" || failure.transportMessage !== undefined)
+    return undefined;
+  if (failure.message.length === 0) return undefined;
+  const text = (
+    failure.name === "Error"
+      ? failure.message
+      : `${failure.name}: ${failure.message}`
+  )
+    .replace(/\p{Cc}|\p{Cf}/gu, " ")
+    .trim();
+  if (text.length === 0) return undefined;
+  const points = Array.from(text);
+  return points.length > CODE_THROWN_MESSAGE_LIMIT
+    ? `${points.slice(0, CODE_THROWN_MESSAGE_LIMIT - 1).join("")}…`
+    : text;
+};
 const emptyInput = S.Record(S.String, S.Never);
 const jsonCopy = S.decodeUnknownSync(S.fromJsonString(S.MutableJson));
 const failureCode = (failure: SandboxFailure): CodeFailure => {
@@ -69,11 +101,14 @@ export function executeCode(
     },
   }).pipe(
     Effect.map((value) => codeResult(node.output, value)),
-    Effect.catch((failure) =>
-      Effect.succeed<CodeOutcome>({
+    Effect.catch((failure) => {
+      const refused: CodeRefusal = {
         kind: "refused",
         code: failureCode(failure),
-      }),
-    ),
+      };
+      const message = thrownMessage(failure);
+      if (message !== undefined) refused.message = message;
+      return Effect.succeed<CodeOutcome>(refused);
+    }),
   );
 }

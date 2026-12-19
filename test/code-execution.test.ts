@@ -6,7 +6,10 @@ import {
   SandboxBusy,
   type Sandbox,
 } from "@fungi.computer/mycelium";
-import { executeCode } from "../src/code-execution.js";
+import {
+  CODE_THROWN_MESSAGE_LIMIT,
+  executeCode,
+} from "../src/code-execution.js";
 import { codeNodeSchema } from "../src/schema.js";
 
 const node = S.decodeUnknownSync(codeNodeSchema)({
@@ -55,20 +58,75 @@ it("exposes only copied mapped JSON and forwards the host budget unchanged", asy
   ).toEqual({ kind: "complete", ports: { name: "Garden", after: true } });
 });
 
-it("checkpoints a closed refusal without retaining a guest exception or source", async () => {
-  const sandbox: Sandbox = {
-    execute: () =>
-      Promise.reject(
-        new GuestThrew({ name: "Error", message: "private guest data" }),
-      ),
-  };
+const run = (failure: GuestThrew | SandboxBusy) =>
+  Effect.runPromise(
+    executeCode(
+      {
+        sandbox: {
+          execute: () => {
+            throw failure;
+          },
+        },
+        timeoutMs: 17003,
+      },
+      node,
+      "run:copy:0",
+      { name: "Garden" },
+    ),
+  );
+
+it("carries the Team's own thrown text with the closed refusal, never source or input", async () => {
   expect(
-    await Effect.runPromise(
-      executeCode({ sandbox, timeoutMs: 17003 }, node, "run:copy:0", {
-        name: "Garden",
+    await run(
+      new GuestThrew({ name: "Error", message: "Garden report is missing" }),
+    ),
+  ).toEqual({
+    kind: "refused",
+    code: "guest_exception",
+    message: "Garden report is missing",
+  });
+});
+
+it("keeps a specific error name, since it says what kind of failure it was", async () => {
+  expect(
+    await run(
+      new GuestThrew({ name: "TypeError", message: "x is not a function" }),
+    ),
+  ).toEqual({
+    kind: "refused",
+    code: "guest_exception",
+    message: "TypeError: x is not a function",
+  });
+});
+
+it("bounds the thrown text and drops control characters", async () => {
+  const outcome = await run(
+    new GuestThrew({ name: "Error", message: `a\u0000b\n${"x".repeat(1000)}` }),
+  );
+  if (!("message" in outcome)) throw new Error("expected a thrown message");
+  expect(outcome.message.length).toBe(CODE_THROWN_MESSAGE_LIMIT);
+  expect(outcome.message).toMatch(/^a b /u);
+  expect(outcome.message).not.toMatch(/\p{Cc}/u);
+});
+
+it("never repeats a platform failure or an empty throw as the Team's text", async () => {
+  expect(
+    await run(
+      new GuestThrew({
+        name: "Error",
+        message: "internal host detail",
+        transportMessage: '{"v":1}',
       }),
     ),
   ).toEqual({ kind: "refused", code: "guest_exception" });
+  expect(await run(new GuestThrew({ name: "Error", message: "" }))).toEqual({
+    kind: "refused",
+    code: "guest_exception",
+  });
+  expect(await run(new SandboxBusy({ capacity: 2, waitedMs: 5000 }))).toEqual({
+    kind: "refused",
+    code: "sandbox_failed",
+  });
 });
 
 it("returns a closed refusal for sandbox contention without retrying", async () => {

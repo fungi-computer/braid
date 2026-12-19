@@ -1,5 +1,18 @@
 # @fungi.computer/braid
 
+## 0.9.0
+
+### Minor Changes
+
+- Changes since 0.8.12:
+
+  - fix(braid): type the Workflow Code outcome boundary
+  - fix(braid): keep Code outcome types local
+  - fix(braid): lead a thrown Code message with the message, not the generic
+    Error name
+  - fix(braid): cut a thrown Code message on whole characters
+  - feat(braid): carry the Team's own thrown text from a Code step into its run
+
 ## 0.8.12
 
 ### Patch Changes
