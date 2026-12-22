@@ -1,0 +1,42 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test:unit": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@fungi.computer/prints#hub:source"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/prints/test/platform-failure.fixture.{mjs,d.mts}",
+        "$TURBO_ROOT$/apps/trellis/test/fixtures/prints-catalog.json",
+        "$TURBO_ROOT$/packages/darkroom/src/**",
+        "$TURBO_ROOT$/packages/watchdog/src/node-sqlite.ts",
+      ],
+    },
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@fungi.computer/prints#hub:source"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/prints/test/platform-failure.fixture.{mjs,d.mts}",
+        "$TURBO_ROOT$/apps/trellis/test/fixtures/prints-catalog.json",
+      ],
+    },
+    "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@fungi.computer/prints#hub:source"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/oxlint.config.ts",
+        "$TURBO_ROOT$/apps/prints/test/platform-failure.fixture.d.mts",
+        "$TURBO_ROOT$/apps/trellis/test/fixtures/prints-catalog.json",
+      ],
+    },
+    "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@fungi.computer/prints#hub:source"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/apps/prints/test/platform-failure.fixture.d.mts",
+        "$TURBO_ROOT$/apps/trellis/test/fixtures/prints-catalog.json",
+      ],
+    },
+  },
+}

@@ -1,5 +1,17 @@
 # @fungi.computer/braid
 
+## 0.9.18
+
+### Patch Changes
+
+- Changes since 0.9.17:
+
+  - fix(build): retain shared lint inputs for workflow proofs
+  - fix(darkroom): separate platform causes from App method pins
+
+- Updated dependencies
+  - @fungi.computer/agar@0.49.0
+
 ## 0.9.17
 
 ### Patch Changes
