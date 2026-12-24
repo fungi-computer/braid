@@ -6,6 +6,7 @@ import {
   type AppEventFact,
 } from "@fungi.computer/puffball/app-event-facts";
 import {
+  armedWith,
   armedWorkflowTriggerSchema,
   workflowArmerKey,
   workflowTriggerControlledBy,
@@ -167,6 +168,7 @@ export function createWorkflowEventRouter(options: {
           event: record.event,
           state: refusal === null ? record.state : ("paused" as const),
           lastError: record.lastError ?? refusal,
+          ...armedWith(principal, record),
         };
       });
       return stored;

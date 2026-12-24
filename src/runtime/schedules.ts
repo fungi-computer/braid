@@ -13,6 +13,7 @@ import {
 import { canonicalJson, contentDigest } from "../index.js";
 import type { WatchdogSqliteOwner } from "@fungi.computer/watchdog";
 import {
+  armedWith,
   armedWorkflowTriggerSchema,
   workflowArmerKey,
   workflowTriggerControlledBy,
@@ -178,6 +179,7 @@ export function createWorkflowSchedules(options: {
           nextDueAt: record.nextDueAt,
           state: record.state,
           lastError: record.lastError,
+          ...armedWith(principal, record),
         })),
         nextCursor:
           selected.length > page.limit ? (visible.at(-1)?.id ?? null) : null,

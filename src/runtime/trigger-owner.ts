@@ -108,6 +108,19 @@ export const workflowTriggerControlledBy = (
   principal.kind === "member" ||
   binding.armedVia?.agentId === principal.agentId;
 
+/** What a listing tells of the version a trigger was armed with. */
+export const armedWith = (
+  principal: WorkflowTriggerPrincipal,
+  record: ArmedWorkflowTrigger,
+) => {
+  const { commit, bindings, delivery } = record;
+  // The chat belongs to the member who armed it.
+  return delivery !== undefined &&
+    record.armedBy === workflowTriggerPrincipalMember(principal)
+    ? { commit, bindings, delivery }
+    : { commit, bindings };
+};
+
 /** Separate arming principals keep separate stored triggers. */
 export const workflowArmerKey = (armer: WorkflowArmer) => [
   armer.armedBy,

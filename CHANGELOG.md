@@ -1,5 +1,19 @@
 # @fungi.computer/braid
 
+## 0.9.23
+
+### Patch Changes
+
+- Changes since 0.9.22:
+
+  - fix(trellis): say when a trigger still starts an older version
+
+- Updated dependencies
+  - @fungi.computer/watchdog@0.4.4
+  - @fungi.computer/agar@0.49.5
+  - @fungi.computer/puffball@0.26.15
+  - @fungi.computer/mycelium@0.6.36
+
 ## 0.9.22
 
 ### Patch Changes
