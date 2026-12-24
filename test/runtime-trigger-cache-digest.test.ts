@@ -7,6 +7,7 @@ import {
 import { expect, it } from "vitest";
 import {
   createTeamWorkflowRuns,
+  createTriggerPlans,
   createWorkflowRunAuthority,
   createWorkflowCeilingCapture,
   memberRunIdentity,
@@ -275,5 +276,47 @@ it("preserves publication pins across restart and refuses a revoked binding afte
     });
   } finally {
     sqlite.close();
+  }
+});
+
+it("stores no trigger armed under a membership that has ended, also after a restart", async () => {
+  const definition: WorkflowDefinition = {
+    format: "fungi.workflow/v1",
+    title: "Nothing",
+    apps: {},
+    input: { type: "object", properties: {}, additionalProperties: false },
+    nodes: [],
+    edges: [],
+    output: {},
+  };
+  const digest = await contentDigest(definition);
+  const compiled = await compile(definition, {}, {});
+  if (!compiled.ok) throw new Error("Fixture Workflow did not compile");
+  const armedAt = (grantorMembershipVersion: number, armedBy = "member-a") =>
+    armedWorkflowTriggerSchema.parse({
+      installationId: "workflows-a",
+      workflowId: "saved",
+      commit: "a".repeat(40),
+      digest,
+      triggerId: "clock",
+      bindings: {},
+      ...memberArm,
+      armedBy,
+      grantorMembershipVersion,
+      computerId: "computer-a",
+    });
+  const database = new DatabaseSync(":memory:");
+  try {
+    const { sql } = fromNodeSqlite(database);
+    createTriggerPlans(sql).refuseMember("member-a", 5);
+    // An older removal that lands later does not reopen the gap.
+    createTriggerPlans(sql).refuseMember("member-a", 2);
+    const plans = createTriggerPlans(sql);
+    expect(plans.put(armedAt(4), compiled.plan)).toBe(false);
+    expect(plans.read(armedAt(4))).toBeNull();
+    expect(plans.put(armedAt(6), compiled.plan)).toBe(true);
+    expect(plans.put(armedAt(4, "member-b"), compiled.plan)).toBe(true);
+  } finally {
+    database.close();
   }
 });

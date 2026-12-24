@@ -23,6 +23,17 @@ export function createTriggerPlans(sql: WatchdogSqliteOwner["sql"]) {
     binding TEXT PRIMARY KEY, installation_id TEXT NOT NULL,
     plan TEXT NOT NULL, refusal TEXT
   ) STRICT`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS hub_workflow_trigger_departures (
+    member_id TEXT PRIMARY KEY, membership_version INTEGER NOT NULL
+  ) STRICT`);
+  const departed = (binding: ArmedWorkflowTrigger) =>
+    sql
+      .exec(
+        "SELECT 1 FROM hub_workflow_trigger_departures WHERE member_id=? AND membership_version>=?",
+        binding.armedBy,
+        binding.grantorMembershipVersion,
+      )
+      .toArray().length > 0;
   const key = (binding: ArmedWorkflowTrigger) =>
     canonicalJson(z.json().parse(armedWorkflowTriggerSchema.parse(binding)));
   const decode = (raw: unknown) => {
@@ -36,13 +47,19 @@ export function createTriggerPlans(sql: WatchdogSqliteOwner["sql"]) {
     };
   };
   return {
-    put(binding: ArmedWorkflowTrigger, plan: ExecutionPlan) {
+    /**
+     * False, and nothing stored, when the member left while this was being
+     * armed. Only an arm from after they came back carries a newer version.
+     */
+    put(binding: ArmedWorkflowTrigger, plan: ExecutionPlan): boolean {
+      if (departed(binding)) return false;
       sql.exec(
         "INSERT INTO hub_workflow_trigger_plans(binding,installation_id,plan,refusal) VALUES(?,?,?,NULL) ON CONFLICT(binding) DO UPDATE SET plan=excluded.plan,refusal=NULL",
         key(binding),
         binding.installationId,
         JSON.stringify(S.decodeUnknownSync(executionPlanSchema)(plan)),
       );
+      return true;
     },
     read(binding: ArmedWorkflowTrigger) {
       const row = sql
@@ -79,6 +96,26 @@ export function createTriggerPlans(sql: WatchdogSqliteOwner["sql"]) {
         "UPDATE hub_workflow_trigger_plans SET refusal=? WHERE binding=?",
         reason,
         key(binding),
+      );
+    },
+    /**
+     * A member who left keeps none of the triggers they armed, also when they
+     * rejoin. The version leaves alone what they armed after coming back.
+     */
+    refuseMember(memberId: string, membershipVersion: number) {
+      sql.exec(
+        `INSERT INTO hub_workflow_trigger_departures(member_id,membership_version) VALUES(?,?)
+         ON CONFLICT(member_id) DO UPDATE SET membership_version=max(membership_version,excluded.membership_version)`,
+        memberId,
+        membershipVersion,
+      );
+      sql.exec(
+        `UPDATE hub_workflow_trigger_plans SET refusal=?
+         WHERE json_extract(binding,'$.armedBy')=?
+           AND json_extract(binding,'$.grantorMembershipVersion')<=?`,
+        "The person who set this up has left the Team; set it up again",
+        memberId,
+        membershipVersion,
       );
     },
     remove(binding: ArmedWorkflowTrigger) {

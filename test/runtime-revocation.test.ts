@@ -186,7 +186,7 @@ it("ends a removed member's runs at once, refuses their nodes and queues Compute
     show: [],
   });
   f.removeMember("guest");
-  f.owner.revokeMember("guest");
+  f.owner.revokeMember("guest", 2);
   expect(f.owner.workflowRunOutcome(removed)).toBe("cancelled");
   expect(f.owner.workflowRunOutcome(kept)).toBe("active");
   expect(f.owner.graph.reviews(removed).map((row) => row.status)).toEqual([
@@ -200,7 +200,7 @@ it("ends a removed member's runs at once, refuses their nodes and queues Compute
     { teamId: "team", runId: removed, computerId: "computer" },
   ]);
   expect(f.wake).toHaveBeenCalledTimes(1);
-  f.owner.revokeMember("guest");
+  f.owner.revokeMember("guest", 2);
   expect(f.wake).toHaveBeenCalledTimes(1);
 });
 
@@ -266,7 +266,7 @@ it("settles a revoked trigger run's reservation so the trigger budget frees", as
   const runId = await f.start("guest", "tick-1");
   expect(f.owner.bindTriggerRun(reserved.reservationId, runId)).toBe("bound");
   expect(f.owner.countActiveTriggerRuns(scope)).toBe(1);
-  f.owner.revokeMember("guest");
+  f.owner.revokeMember("guest", 2);
   expect(f.owner.countActiveTriggerRuns(scope)).toBe(0);
   expect(f.owner.reserveTriggerRun({ scope, requestId: "tick-1" })).toEqual({
     kind: "replay",

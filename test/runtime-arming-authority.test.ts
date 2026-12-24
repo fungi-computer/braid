@@ -152,7 +152,7 @@ it("refuses a changed or detached connector and retains the member-only path wit
   ).toEqual({ kind: "admitted", receipt: human });
 });
 
-it("captures the actual member version and refuses demotion/re-promotion and changes during policy reads", async () => {
+it("captures the actual member version, keeps it across a later role change, and refuses changes during policy reads", async () => {
   const source = { armedBy: "member-one", armedVia: policy };
   const live: WorkflowArmingAccess = { ...policy, level: "write" };
   const captured = await captureWorkflowArming(source, {
@@ -166,7 +166,14 @@ it("captures the actual member version and refuses demotion/re-promotion and cha
   if (captured.kind !== "admitted")
     throw new Error("Expected a captured receipt");
   let reads = 0;
-  for (const current of [null, { membershipVersion: 9 }]) {
+  // A role change raises the version. The host rechecks the rights themselves.
+  expect(
+    await recheckWorkflowArming(captured.receipt, {
+      member: () => Promise.resolve({ membershipVersion: 9 }),
+      readAgentAccess: () => Promise.resolve(live),
+    }),
+  ).toEqual(captured);
+  for (const current of [null, { membershipVersion: 6 }]) {
     expect(
       await recheckWorkflowArming(captured.receipt, {
         member: () => Promise.resolve(current),

@@ -226,6 +226,10 @@ export function createWorkflowSchedules(options: {
         record.state !== "paused"
       )
         return { kind: "not_found" as const };
+      // A trigger that can never fire again says so instead of pausing again.
+      const refusal = options.triggers.refusal(bindingOf(record));
+      if (refusal !== null)
+        return { kind: "refused" as const, reason: refusal };
       const next = resumed(record, options.now());
       if (Result.isFailure(next))
         return { kind: "refused" as const, reason: next.failure.message };

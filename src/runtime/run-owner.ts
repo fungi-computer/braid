@@ -742,9 +742,16 @@ export function createTeamWorkflowRuns(options: {
     catalog: options.catalog,
     reviewer: options.reviewer,
     member: options.member,
-    /** A removed member's runs end now; node admission would refuse them anyway. */
-    revokeMember(rawMemberId: string): void {
+    /**
+     * A removed member's runs end now; node admission would refuse them anyway.
+     * What they armed up to the version they were removed at never fires again.
+     */
+    revokeMember(rawMemberId: string, membershipVersion: number): void {
       const memberId = z.string().min(1).max(256).parse(rawMemberId);
+      triggerPlans.refuseMember(
+        memberId,
+        z.number().int().nonnegative().parse(membershipVersion),
+      );
       revoke((run) => run.actorId === memberId);
     },
     /** Apps calls this with its permission change inside the shared transaction. */

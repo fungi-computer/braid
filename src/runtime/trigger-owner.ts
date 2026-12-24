@@ -319,7 +319,11 @@ export function createTeamWorkflowTriggers(options: {
       computerId,
     });
     if (nodeGitAccess.length > 0) binding.nodeGitAccess = nodeGitAccess;
-    options.runs.triggerPlans.put(binding, compiled.plan);
+    if (!options.runs.triggerPlans.put(binding, compiled.plan))
+      return {
+        kind: "refused" as const,
+        reason: "The arming Agent or member is no longer authorized",
+      };
     return {
       kind: "armed" as const,
       binding,

@@ -83,7 +83,13 @@ export type WorkflowArmingAdmission =
   | Readonly<{ kind: "admitted"; receipt: WorkflowArmingReceipt }>
   | Readonly<{ kind: "refused"; code: "not_granted" | "revoked" }>;
 
-/** Recheck Agent authority only; the host also admits member, Computer and installation grants. */
+/**
+ * Recheck Agent authority only; the host also admits member, Computer and
+ * installation grants on every firing. A role change or an ownership transfer
+ * raises the member's version without ending their membership, so a newer version
+ * passes here and the host decides on the rights they hold now. Leaving the
+ * Team ends their stored triggers through `revokeMember`, not through this.
+ */
 export async function recheckWorkflowArming(
   receipt: WorkflowArmingReceipt,
   ports: WorkflowArmingAuthorityPorts,
@@ -93,7 +99,10 @@ export async function recheckWorkflowArming(
   const before = decodeWorkflowRunMember(
     await ports.member(captured.data.armedBy),
   );
-  if (before?.membershipVersion !== captured.data.grantorMembershipVersion)
+  if (
+    before === null ||
+    before.membershipVersion < captured.data.grantorMembershipVersion
+  )
     return { kind: "refused", code: "revoked" };
   const via = captured.data.armedVia;
   if (via === null) return { kind: "admitted", receipt: captured.data };
@@ -125,8 +134,7 @@ export async function recheckWorkflowArming(
   const after = decodeWorkflowRunMember(
     await ports.member(captured.data.armedBy),
   );
-  return unchanged &&
-    after?.membershipVersion === captured.data.grantorMembershipVersion
+  return unchanged && after?.membershipVersion === before.membershipVersion
     ? { kind: "admitted", receipt: captured.data }
     : { kind: "refused", code: "revoked" };
 }

@@ -1,5 +1,24 @@
 # @fungi.computer/braid
 
+## 0.9.25
+
+### Patch Changes
+
+- Changes since 0.9.24:
+
+  - fix(hub): refuse a schedule that was being saved while its member was
+    removed
+  - fix(braid): keep schedules running when a member's role changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.50.0
+  - @fungi.computer/mycelium@0.6.38
+  - @fungi.computer/puffball@0.27.0
+  - @fungi.computer/watchdog@0.4.5
+
 ## 0.9.24
 
 ### Patch Changes
