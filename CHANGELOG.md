@@ -1,5 +1,25 @@
 # @fungi.computer/braid
 
+## 0.10.0
+
+### Minor Changes
+
+- Changes since 0.9.25:
+
+  - fix(workflows): let webhooks take turns and alert when one falls behind
+  - feat(trellis): receive signed workflow webhooks
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.51.0
+  - @fungi.computer/mycelium@0.6.39
+  - @fungi.computer/puffball@0.28.0
+  - @fungi.computer/watchdog@0.5.0
+
 ## 0.9.25
 
 ### Patch Changes

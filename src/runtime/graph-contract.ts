@@ -36,6 +36,9 @@ export const graphTriggerProvenanceSchema = S.Struct({
   ),
   triggerId: id,
   armedBy: id,
+  webhookDelivery: S.optionalKey(
+    S.Struct({ deliveryId: id, eventId: id, bindingId: id }),
+  ),
   nodeGitAccess: S.optionalKey(nodeGitAccessListSchema),
   /** The firing event's repository, resolving `$trigger.repository`. */
   repository: S.optionalKey(
@@ -178,9 +181,11 @@ export function wireRunRow(run: GraphRun & Readonly<{ startedAt: number }>) {
     commit: run.publication?.commit ?? run.trigger?.commit,
     source: run.source,
   };
-  return run.trigger === undefined
-    ? row
-    : { ...row, triggerId: run.trigger.triggerId };
+  if (run.trigger === undefined) return row;
+  const triggered = { ...row, triggerId: run.trigger.triggerId };
+  return run.trigger.webhookDelivery === undefined
+    ? triggered
+    : { ...triggered, webhookDelivery: run.trigger.webhookDelivery };
 }
 /** Host-owned identity of one App node execution within a graph run. */
 export const graphNodeContextSchema = S.Struct({

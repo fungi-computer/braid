@@ -44,6 +44,13 @@ const scopeKey = (scope: TriggerRunScope) => {
     parsed.triggerId,
   ]);
 };
+const webhookBacklogSchema = z.object({
+  bindingId: identity,
+  waiting: z.number().int().positive(),
+  oldestAt: z.number().int(),
+});
+/** One webhook whose accepted events wait; never their content. */
+export type WebhookBacklog = Readonly<z.output<typeof webhookBacklogSchema>>;
 const deliveryIdentitySchema = z.strictObject({
   host: identity,
   tenant: identity,
@@ -54,10 +61,6 @@ const deliveryInputSchema = z.strictObject({
   scope: triggerRunScopeSchema,
   delivery: deliveryIdentitySchema,
   cargo: z.json(),
-  limits: z.strictObject({
-    hostConcurrency: z.number().int().positive().max(20),
-    bindingConcurrency: z.number().int().positive().max(20),
-  }),
 });
 const deliveryOwnerSchema = deliveryIdentitySchema.pick({
   host: true,
@@ -69,7 +72,19 @@ const pendingDeliverySchema = rowSchema.and(
     delivery_record: z.string().nullable(),
   }),
 );
+/** A body-free result retained with the existing 24-hour delivery reservation. */
+export const workflowWebhookReceiptSchema = z.strictObject({
+  deliveryId: identity,
+  eventId: identity,
+  bindingId: identity,
+  status: z.enum(["started", "ignored", "refused"]),
+  reason: z.string().max(1024).nullable(),
+  runId: identity.nullable(),
+  receivedAt: z.number().int().nonnegative(),
+});
 const DAY = 24 * 60 * 60 * 1000;
+/** How many deliveries one wake handles. */
+const BATCH = 32;
 
 /** The enclosing Team owner supplies SQLite; callers never select the Team. */
 export function createTriggerRunReservations(
@@ -91,6 +106,9 @@ export function createTriggerRunReservations(
     ON hub_trigger_run_reservations(delivery_key,delivery_expires_at)`);
   sql.exec(`CREATE INDEX IF NOT EXISTS hub_trigger_delivery_expiry
     ON hub_trigger_run_reservations(delivery_expires_at)`);
+  sql.exec(`CREATE INDEX IF NOT EXISTS hub_trigger_delivery_waiting
+    ON hub_trigger_run_reservations(delivery_binding,delivery_expires_at)
+    WHERE delivery_pending=1`);
   const expireDeliveries = () => {
     const at = now();
     // An expired unstarted intent cannot wake forever. A recorded active run
@@ -113,13 +131,11 @@ export function createTriggerRunReservations(
   };
   return {
     /** Opaque verified cargo and delivery identity live with the run reservation. */
-    reserveWebhookDelivery(raw: z.input<typeof deliveryInputSchema>):
-      | {
-          kind: "reserved" | "replay";
-          reservationId: string;
-          runId: string | null;
-        }
-      | { kind: "refused"; reason: "limit" } {
+    reserveWebhookDelivery(raw: z.input<typeof deliveryInputSchema>): {
+      kind: "reserved" | "replay";
+      reservationId: string;
+      runId: string | null;
+    } {
       const input = deliveryInputSchema.parse(raw);
       const key = JSON.stringify(input.delivery);
       return options.transactionSync(() => {
@@ -139,26 +155,6 @@ export function createTriggerRunReservations(
             runId: row.run_id,
           };
         }
-        const active = z
-          .object({
-            count: z.number(),
-            binding_count: z.number(),
-          })
-          .parse(
-            sql
-              .exec(
-                "SELECT count(*) AS count,coalesce(sum(delivery_host=? AND delivery_tenant=? AND delivery_binding=?),0) AS binding_count FROM hub_trigger_run_reservations WHERE status='active'",
-                input.delivery.host,
-                input.delivery.tenant,
-                input.delivery.bindingId,
-              )
-              .toArray()[0],
-          );
-        if (
-          active.count >= input.limits.hostConcurrency ||
-          active.binding_count >= input.limits.bindingConcurrency
-        )
-          return { kind: "refused", reason: "limit" };
         const reservationId = reservationIds.reservation.generate();
         sql.exec(
           "INSERT INTO hub_trigger_run_reservations(reservation_id,scope,request_id,run_id,status,delivery_key,delivery_record,delivery_expires_at,delivery_pending,delivery_host,delivery_tenant,delivery_binding) VALUES(?,?,?,NULL,'active',?,?,?,1,?,?,?)",
@@ -175,16 +171,25 @@ export function createTriggerRunReservations(
         return { kind: "reserved", reservationId, runId: null };
       });
     },
-    /** Bounded restart/lost-launch-reply recovery over the SAME reservations. */
+    /**
+     * Bounded restart/lost-launch-reply recovery over the SAME reservations.
+     * Webhooks take turns, so a burst at one never holds up another.
+     */
     pendingWebhookDeliveries(rawOwner: z.input<typeof deliveryOwnerSchema>) {
       const owner = deliveryOwnerSchema.parse(rawOwner);
       return options.transactionSync(() => {
         expireDeliveries();
         return sql
           .exec(
-            "SELECT reservation_id,run_id,status,scope,delivery_record FROM hub_trigger_run_reservations WHERE delivery_host=? AND delivery_tenant=? AND delivery_pending=1 ORDER BY delivery_expires_at LIMIT 32",
+            `SELECT reservation_id,run_id,status,scope,delivery_record FROM (
+              SELECT reservation_id,run_id,status,scope,delivery_record,delivery_expires_at,
+                row_number() OVER (PARTITION BY delivery_binding ORDER BY delivery_expires_at) AS turn
+              FROM hub_trigger_run_reservations
+              WHERE delivery_pending=1 AND delivery_host=? AND delivery_tenant=?
+            ) ORDER BY turn,delivery_expires_at LIMIT ?`,
             owner.host,
             owner.tenant,
+            BATCH,
           )
           .toArray()
           .map((raw) => {
@@ -205,6 +210,31 @@ export function createTriggerRunReservations(
             };
           });
       });
+    },
+    /**
+     * Webhooks that get events faster than their runs start: more than one
+     * wake's work waits, and the oldest has waited longer than `age`.
+     */
+    webhookBacklogs(
+      rawOwner: z.input<typeof deliveryOwnerSchema>,
+      age: number,
+    ): readonly WebhookBacklog[] {
+      const owner = deliveryOwnerSchema.parse(rawOwner);
+      return sql
+        .exec(
+          `SELECT delivery_binding AS bindingId,count(*) AS waiting,min(delivery_expires_at)-? AS oldestAt
+           FROM hub_trigger_run_reservations
+           WHERE delivery_pending=1 AND delivery_host=? AND delivery_tenant=?
+           GROUP BY delivery_binding HAVING count(*)>? AND min(delivery_expires_at)-?<=?`,
+          DAY,
+          owner.host,
+          owner.tenant,
+          BATCH,
+          DAY,
+          now() - age,
+        )
+        .toArray()
+        .map((row) => webhookBacklogSchema.parse(row));
     },
     /** Native alarms share this deadline with schedules, including idle TTL cleanup. */
     nextWebhookWake(
@@ -230,20 +260,89 @@ export function createTriggerRunReservations(
         return row.pending === 1 ? now() + 1000 : row.expiry;
       });
     },
-    completeWebhookDelivery(rawReservationId: string): void {
+    /** Replace verified cargo with a safe receipt; completion never retains payload bytes. */
+    completeWebhookDelivery(
+      rawReservationId: string,
+      outcome: Pick<
+        z.output<typeof workflowWebhookReceiptSchema>,
+        "eventId" | "status" | "reason"
+      >,
+    ): void {
       const reservationId = identity.parse(rawReservationId);
-      sql.exec(
-        "UPDATE hub_trigger_run_reservations SET delivery_pending=0,delivery_record=NULL,status=CASE WHEN run_id IS NULL THEN 'terminal' ELSE status END WHERE reservation_id=? AND delivery_pending=1",
-        reservationId,
-      );
-    },
-    reserveTriggerRun(raw: { scope: TriggerRunScope; requestId: string }):
-      | {
-          kind: "reserved" | "replay";
-          reservationId: string;
-          runId: string | null;
+      options.transactionSync(() => {
+        const raw = sql
+          .exec(
+            "SELECT run_id,delivery_record,delivery_expires_at FROM hub_trigger_run_reservations WHERE reservation_id=? AND delivery_pending=1",
+            reservationId,
+          )
+          .toArray()[0];
+        if (raw === undefined) return;
+        const row = z
+          .object({
+            run_id: identity.nullable(),
+            delivery_record: z.string().nullable(),
+            delivery_expires_at: z.number().nullable(),
+          })
+          .parse(raw);
+        let receipt: string | null = null;
+        if (
+          row.delivery_record !== null &&
+          row.delivery_expires_at !== null &&
+          row.delivery_expires_at > now()
+        ) {
+          const pending = deliveryInputSchema.parse(
+            JSON.parse(row.delivery_record),
+          );
+          receipt = JSON.stringify(
+            workflowWebhookReceiptSchema.parse({
+              ...outcome,
+              deliveryId: reservationId,
+              bindingId: pending.delivery.bindingId,
+              runId: row.run_id,
+              receivedAt: row.delivery_expires_at - DAY,
+            }),
+          );
         }
-      | { kind: "refused"; reason: "limit" } {
+        sql.exec(
+          "UPDATE hub_trigger_run_reservations SET delivery_pending=0,delivery_record=?,status=CASE WHEN run_id IS NULL THEN 'terminal' ELSE status END WHERE reservation_id=? AND delivery_pending=1",
+          receipt,
+          reservationId,
+        );
+      });
+    },
+    /** Newest completed intake result for one binding, with neither cargo nor keys. */
+    lastWebhookDelivery(
+      rawOwner: z.input<typeof deliveryOwnerSchema>,
+      rawBindingId: string,
+    ) {
+      const owner = deliveryOwnerSchema.parse(rawOwner);
+      const bindingId = identity.parse(rawBindingId);
+      return options.transactionSync(() => {
+        expireDeliveries();
+        const row = sql
+          .exec(
+            "SELECT delivery_record FROM hub_trigger_run_reservations WHERE delivery_host=? AND delivery_tenant=? AND delivery_binding=? AND delivery_pending=0 AND delivery_record IS NOT NULL AND delivery_expires_at>? ORDER BY delivery_expires_at DESC LIMIT 1",
+            owner.host,
+            owner.tenant,
+            bindingId,
+            now(),
+          )
+          .toArray()[0];
+        return row === undefined
+          ? null
+          : workflowWebhookReceiptSchema.parse(
+              JSON.parse(
+                z.object({ delivery_record: z.string() }).parse(row)
+                  .delivery_record,
+              ),
+            );
+      });
+    },
+    reserveTriggerRun(raw: { scope: TriggerRunScope; requestId: string }): {
+      kind: "reserved" | "replay";
+      reservationId: string;
+      runId: string | null;
+    } {
       const input = reservationInputSchema.parse(raw);
       const scope = scopeKey(input.scope);
       return options.transactionSync(() => {
@@ -261,14 +360,6 @@ export function createTriggerRunReservations(
             reservationId: prior.reservation_id,
             runId: prior.run_id,
           };
-        const active = countSchema.parse(
-          sql
-            .exec(
-              "SELECT count(*) AS count FROM hub_trigger_run_reservations WHERE status='active'",
-            )
-            .toArray()[0],
-        ).count;
-        if (active >= 20) return { kind: "refused", reason: "limit" };
         const reservationId =
           prior?.reservation_id ?? reservationIds.reservation.generate();
         if (prior === null)

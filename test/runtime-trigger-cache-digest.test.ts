@@ -228,9 +228,7 @@ it("preserves publication pins across restart and refuses a revoked binding afte
         eventId: "event",
       },
       cargo: {},
-      limits: { hostConcurrency: 20, bindingConcurrency: 1 },
     });
-    if (reserved.kind === "refused") throw new Error("Reservation refused");
     const otherBinding = await restored.startCachedGraph(
       binding,
       { requestId: "other-binding-start", input: {} },

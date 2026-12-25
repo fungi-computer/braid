@@ -25,12 +25,10 @@ it("retains a webhook identity for an actual 24 hours across restart while prese
     scope,
     delivery,
     cargo: { n: 1 },
-    limits: { hostConcurrency: 20, bindingConcurrency: 20 },
   };
   const owner = { host: delivery.host, tenant: delivery.tenant };
   try {
     const first = open().reserveWebhookDelivery(input);
-    if (first.kind === "refused") throw new Error("First admission refused");
     expect(open().bindTriggerRun(first.reservationId, "run-first")).toBe(
       "bound",
     );
@@ -48,11 +46,13 @@ it("retains a webhook identity for an actual 24 hours across restart while prese
     now++;
     const next = open().reserveWebhookDelivery(input);
     expect(next.kind).toBe("reserved");
-    if (next.kind === "refused")
-      throw new Error("New retention period refused");
     expect(next.reservationId).not.toBe(first.reservationId);
     expect(open().countActiveTriggerRuns(scope)).toBe(2);
-    open().completeWebhookDelivery(first.reservationId);
+    open().completeWebhookDelivery(first.reservationId, {
+      eventId: "delivery",
+      status: "started",
+      reason: null,
+    });
     expect(
       open()
         .pendingWebhookDeliveries(owner)
@@ -70,7 +70,7 @@ it("retains a webhook identity for an actual 24 hours across restart while prese
   }
 });
 
-it("deduplicates before concurrency admission, scopes identities, and expires unstarted cargo without a second store", () => {
+it("deduplicates, scopes identities, admits every new delivery, and expires unstarted cargo without a second store", () => {
   const database = new DatabaseSync(":memory:");
   const storage = fromNodeSqlite(database);
   let now = 1000;
@@ -90,7 +90,6 @@ it("deduplicates before concurrency admission, scopes identities, and expires un
       eventId: "event",
     },
     cargo: { body: "retained verified intent" },
-    limits: { hostConcurrency: 20, bindingConcurrency: 1 },
   };
   const owner = { host: "oyster", tenant: "one" };
   try {
@@ -100,12 +99,6 @@ it("deduplicates before concurrency admission, scopes identities, and expires un
       ...first,
       kind: "replay",
     });
-    expect(
-      open().reserveWebhookDelivery({
-        ...input,
-        delivery: { ...input.delivery, eventId: "other" },
-      }),
-    ).toEqual({ kind: "refused", reason: "limit" });
     for (const delivery of [
       { ...input.delivery, host: "hub" },
       { ...input.delivery, tenant: "two" },
@@ -115,13 +108,14 @@ it("deduplicates before concurrency admission, scopes identities, and expires un
         "reserved",
       );
     expect(open().pendingWebhookDeliveries(owner)).toHaveLength(2);
-    expect(
-      open().reserveWebhookDelivery({
-        ...input,
-        delivery: { ...input.delivery, bindingId: "third" },
-        limits: { hostConcurrency: 4, bindingConcurrency: 1 },
-      }),
-    ).toEqual({ kind: "refused", reason: "limit" });
+    // Many at once from one sender: each waits its turn, none is refused.
+    for (let event = 0; event < 60; event++)
+      expect(
+        open().reserveWebhookDelivery({
+          ...input,
+          delivery: { ...input.delivery, eventId: `burst-${String(event)}` },
+        }).kind,
+      ).toBe("reserved");
     expect(open().nextWebhookWake(owner)).toBe(now + 1000);
     now += 24 * 60 * 60 * 1000;
     expect(open().pendingWebhookDeliveries(owner)).toEqual([]);
@@ -132,6 +126,60 @@ it("deduplicates before concurrency admission, scopes identities, and expires un
         .prepare("SELECT count(*) AS count FROM hub_trigger_run_reservations")
         .get(),
     ).toMatchObject({ count: 0 });
+  } finally {
+    database.close();
+  }
+});
+
+it("retains a refusal receipt across restart, clears payload cargo, and never starts a replayed failed delivery", () => {
+  const database = new DatabaseSync(":memory:");
+  const storage = fromNodeSqlite(database);
+  const open = () =>
+    createTriggerRunReservations({ ...storage, now: () => 1000 });
+  const owner = { host: "hub", tenant: "team" };
+  const delivery = { ...owner, bindingId: "hook", eventId: "verified-digest" };
+  const input = {
+    scope: {
+      installationId: "trellis",
+      workflowId: "echo",
+      commit: "a".repeat(40),
+      triggerId: "hook",
+    },
+    delivery,
+    cargo: { body: "private-payload-bytes" },
+  };
+  try {
+    const first = open().reserveWebhookDelivery(input);
+    expect(first.kind).toBe("reserved");
+    open().completeWebhookDelivery(first.reservationId, {
+      eventId: "sender-id",
+      status: "refused",
+      reason: "Trigger event does not match the run input",
+    });
+    expect(open().lastWebhookDelivery(owner, "hook")).toEqual({
+      deliveryId: first.reservationId,
+      eventId: "sender-id",
+      bindingId: "hook",
+      runId: null,
+      receivedAt: 1000,
+      status: "refused",
+      reason: "Trigger event does not match the run input",
+    });
+    expect(
+      open().lastWebhookDelivery({ ...owner, tenant: "other" }, "hook"),
+    ).toBeNull();
+    expect(open().pendingWebhookDeliveries(owner)).toEqual([]);
+    expect(open().reserveWebhookDelivery(input)).toMatchObject({
+      kind: "replay",
+      reservationId: first.reservationId,
+      runId: null,
+    });
+    const record = database
+      .prepare(
+        "SELECT delivery_record FROM hub_trigger_run_reservations WHERE reservation_id=?",
+      )
+      .get(first.reservationId);
+    expect(JSON.stringify(record)).not.toContain("private-payload-bytes");
   } finally {
     database.close();
   }

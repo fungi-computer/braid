@@ -203,6 +203,11 @@ export type WorkflowTriggerRunPorts = Readonly<{
 export type WorkflowTriggerAdmission = Readonly<{
   admitBinding(): boolean;
   reservationId?: string;
+  webhookDelivery?: Readonly<{
+    deliveryId: string;
+    eventId: string;
+    bindingId: string;
+  }>;
 }>;
 
 /** Hosts retain their existing error vocabulary and denial classification. */

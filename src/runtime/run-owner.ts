@@ -694,6 +694,8 @@ export function createTeamWorkflowRuns(options: {
         triggerId: binding.triggerId,
         armedBy: binding.armedBy,
       };
+      if (admission?.webhookDelivery !== undefined)
+        trigger = { ...trigger, webhookDelivery: admission.webhookDelivery };
       if (binding.nodeGitAccess !== undefined)
         trigger = { ...trigger, nodeGitAccess: binding.nodeGitAccess };
       if (triggerRepository !== undefined)
