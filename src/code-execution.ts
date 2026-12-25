@@ -1,7 +1,10 @@
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import type { Sandbox } from "@fungi.computer/mycelium/sandbox";
-import type { SandboxFailure } from "@fungi.computer/mycelium/sandbox-failure";
+import {
+  sandboxFailureLogFacts,
+  type SandboxFailure,
+} from "@fungi.computer/mycelium/sandbox-failure";
 import { callCodeSandbox } from "./code-sandbox.js";
 import { codeResult, type CodeResult } from "./code-result.js";
 import type { CodeNode, Json } from "./schema.js";
@@ -108,7 +111,16 @@ export function executeCode(
       };
       const message = thrownMessage(failure);
       if (message !== undefined) refused.message = message;
-      return Effect.succeed<CodeOutcome>(refused);
+      if (refused.code !== "sandbox_failed")
+        return Effect.succeed<CodeOutcome>(refused);
+      // The Team gets the closed code only. This is the last place that holds
+      // why the sandbox failed (a module that did not load, a lost dispatch, a
+      // crash), so the host's log gets its class and place, never its text.
+      return Effect.logError("code_sandbox_failed", {
+        executionId,
+        tag: failure._tag,
+        ...sandboxFailureLogFacts(failure),
+      }).pipe(Effect.as<CodeOutcome>(refused));
     }),
   );
 }

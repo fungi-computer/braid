@@ -26,6 +26,8 @@ export type TriggerOutcome =
   | Readonly<{
       kind: "refused";
       code: "unknown_trigger" | "invalid_input" | "invalid_repository";
+      /** For `invalid_input`: what the Workflow's run input schema rejected. */
+      detail?: string;
     }>;
 
 /**
@@ -84,7 +86,17 @@ export function triggerRun(
         );
   const admitted = admitRunInput(definition, input);
   if (admitted.kind === "invalid")
-    return { kind: "refused", code: "invalid_input" };
+    return {
+      kind: "refused",
+      code: "invalid_input",
+      detail: admitted.issues
+        .slice(0, 3)
+        .map(({ path, message }) =>
+          path === "#" || path === "" ? message : `${path}: ${message}`,
+        )
+        .join(" ")
+        .slice(0, 300),
+    };
   if (trigger.on !== "event" || trigger.repository === undefined)
     return { kind: "start", input: admitted.input };
   const repository = triggerRepositorySchema.safeParse(

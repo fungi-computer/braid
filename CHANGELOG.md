@@ -1,5 +1,29 @@
 # @fungi.computer/braid
 
+## 0.10.1
+
+### Patch Changes
+
+- Changes since 0.10.0:
+
+  - fix(braid): log why a code step's sandbox failed
+  - fix(oyster): stop self-hosted schedules when their approval is withdrawn
+  - fix(trellis): show why an app step failed
+  - fix(braid): keep schedules and triggers running across app updates
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.52.0
+  - @fungi.computer/almanac@0.2.5
+  - @fungi.computer/cairn@0.1.3
+  - @fungi.computer/mycelium@0.6.40
+  - @fungi.computer/puffball@0.29.0
+  - @fungi.computer/watchdog@0.5.1
+
 ## 0.10.0
 
 ### Minor Changes

@@ -133,6 +133,37 @@ const sameInstallationAuthority = (
 ) =>
   canonicalJson(z.json().parse(left)) === canonicalJson(z.json().parse(right));
 
+/**
+ * A stored trigger belongs to one installation, not to one Release of it. An
+ * App update moves the Release, its artifact and the grant version, and the
+ * trigger keeps firing: it runs the Workflow commit and plan it was armed with,
+ * and every firing admits the live grants again. Arming still requires the
+ * whole pin, so a stale App window cannot arm.
+ */
+const sameInstallation = (
+  { selection: left }: WorkflowInstallationAuthority,
+  { selection: right }: WorkflowInstallationAuthority,
+) =>
+  left.instanceId === right.instanceId &&
+  left.owner.kind === right.owner.kind &&
+  left.owner.id === right.owner.id &&
+  left.appId === right.appId;
+
+const mappingRefusal = (
+  refused: Extract<ReturnType<typeof triggerRun>, { kind: "refused" }>,
+) => {
+  switch (refused.code) {
+    case "invalid_repository":
+      return "Trigger event names no valid repository";
+    case "unknown_trigger":
+      return "The published Workflow no longer declares this trigger";
+    case "invalid_input":
+      return refused.detail === undefined
+        ? "This trigger's kind changed; turn it on again"
+        : `This trigger's input does not fit the Workflow's run input: ${refused.detail}`;
+  }
+};
+
 /** Published provenance and current member authority shared by every trigger kind. */
 export function createTeamWorkflowTriggers(options: {
   runs: WorkflowTriggerRunPorts;
@@ -376,7 +407,7 @@ export function createTeamWorkflowTriggers(options: {
           binding.installationId,
           binding.computerId,
         );
-        if (!sameInstallationAuthority(current, binding.installationAuthority))
+        if (!sameInstallation(current, binding.installationAuthority))
           return pinRefusal;
         const armedBy = await recheckWorkflowArming(
           {
@@ -406,13 +437,7 @@ export function createTeamWorkflowTriggers(options: {
         );
         if (mapped.kind === "ignored") return mapped;
         if (mapped.kind === "refused")
-          return {
-            kind: "refused" as const,
-            reason:
-              mapped.code === "invalid_repository"
-                ? "Trigger event names no valid repository"
-                : "Trigger event does not match the run input",
-          };
+          return { kind: "refused" as const, reason: mappingRefusal(mapped) };
         const request = {
           requestId: await triggerRequestId({
             scope,
@@ -440,7 +465,8 @@ export function createTeamWorkflowTriggers(options: {
         if (cause instanceof Error && options.errors.isDenied(cause))
           return {
             kind: "refused" as const,
-            reason: "Arming member no longer has Workflow or Computer access",
+            reason:
+              "Workflow, Git or Computer access was withdrawn from the member or from Workflows; restore it, then turn this trigger on again",
           };
         throw cause;
       }

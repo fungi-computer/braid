@@ -341,13 +341,14 @@ describe("webhook triggers in fungi.workflow/v1", () => {
     expect(triggerRun(definition, "push", event(missingAfter))).toEqual({
       kind: "refused",
       code: "invalid_input",
+      detail: 'Instance does not have required property "after".',
     });
     expect(
       triggerRun(definition, "push", {
         ...event(pushed),
         body: { type: "git.push", data: { ...pushed, after: 42 } },
       }),
-    ).toEqual({ kind: "refused", code: "invalid_input" });
+    ).toMatchObject({ kind: "refused", code: "invalid_input" });
   });
 
   it("uses the body itself as run input when the trigger declares no mapping", () => {
@@ -358,13 +359,17 @@ describe("webhook triggers in fungi.workflow/v1", () => {
     ).toEqual({ kind: "start", input: pushed });
     expect(
       triggerRun(definition, "raw", { ...event(pushed), body: "not json" }),
-    ).toEqual({ kind: "refused", code: "invalid_input" });
+    ).toEqual({
+      kind: "refused",
+      code: "invalid_input",
+      detail: "Run input must be an object",
+    });
     expect(
       triggerRun(definition, "raw", {
         ...event(pushed),
         body: { ...pushed, extra: true },
       }),
-    ).toEqual({ kind: "refused", code: "invalid_input" });
+    ).toMatchObject({ kind: "refused", code: "invalid_input" });
   });
 
   it("refuses a trigger the definition does not declare", () => {

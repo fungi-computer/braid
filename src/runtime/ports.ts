@@ -54,7 +54,8 @@ export type WorkflowAppCallResult =
         | "revoked"
         | "unknown_method";
     }>
-  | Readonly<{ kind: "unavailable" }>;
+  /** `message` is the cause the App or its host stated, when it stated one. */
+  | Readonly<{ kind: "unavailable"; message?: string }>;
 
 /** Delivery belongs to the host; saved review state belongs to the runtime. */
 export type ReviewPort = Readonly<{

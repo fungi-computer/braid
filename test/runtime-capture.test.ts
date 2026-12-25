@@ -516,7 +516,8 @@ it("starts a cached Save with its armed Team-source binding only inside the curr
       }),
     ).resolves.toEqual({
       kind: "refused",
-      reason: "Workflow is no longer valid for this member",
+      reason:
+        'Shed changed "run"; publish the Workflow again, then turn this trigger on again',
     });
   } finally {
     database.close();

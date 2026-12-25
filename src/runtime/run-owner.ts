@@ -613,7 +613,7 @@ export function createTeamWorkflowRuns(options: {
       )
         return {
           kind: "refused" as const,
-          reason: "Workflow is no longer valid for this member",
+          reason: "An App this Workflow uses is no longer available to you",
         };
       for (const selectedBinding of Object.values(stored.plan.bindings)) {
         // The closed namespace variant is admitted by live Git capture below.
@@ -630,19 +630,22 @@ export function createTeamWorkflowRuns(options: {
             entry.installationId === installationId && entry.appId === appId,
         );
         const pinned = stored.plan.catalog[appId];
-        if (
-          current === undefined ||
-          pinned === undefined ||
-          Object.entries(pinned.methods).some(
-            ([name, method]) => current.methods[name]?.digest !== method.digest,
-          ) ||
-          Object.entries(pinned.events ?? {}).some(
-            ([name, event]) => current.events?.[name]?.digest !== event.digest,
-          )
-        )
+        if (current === undefined || pinned === undefined)
           return {
             kind: "refused" as const,
-            reason: "Workflow is no longer valid for this member",
+            reason: `This Workflow uses ${appId}, which is no longer available to you`,
+          };
+        const changed =
+          Object.entries(pinned.methods).find(
+            ([name, method]) => current.methods[name]?.digest !== method.digest,
+          ) ??
+          Object.entries(pinned.events ?? {}).find(
+            ([name, event]) => current.events?.[name]?.digest !== event.digest,
+          );
+        if (changed !== undefined)
+          return {
+            kind: "refused" as const,
+            reason: `${current.displayName} changed "${changed[0]}"; publish the Workflow again, then turn this trigger on again`,
           };
       }
       const identity = await memberRunIdentity(

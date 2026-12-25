@@ -140,6 +140,14 @@ export const dispatchResultSchema = S.Union([
   nodeRefusalSchema,
   S.Struct({ kind: S.Literal("pending_approval"), actionId: id }),
   /**
+   * The App call failed. The engine records this cause on the step and then
+   * retries it under the step's retry limit, with the same idempotency key.
+   */
+  S.Struct({
+    kind: S.Literal("failed"),
+    message: S.String.check(S.isMaxLength(1024)),
+  }),
+  /**
    * The App accepted the work and it is still running. The engine calls the
    * same method again with the same idempotency key after `retryAfterMs`.
    */

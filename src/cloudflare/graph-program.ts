@@ -419,6 +419,14 @@ export async function runGraphWorkflow(
               }
               if (result.kind === "refused")
                 return fail(node, result.code, undefined, poll, result.message);
+              if (result.kind === "failed") {
+                await dispatcher.recordEvent({
+                  ...baseEvent(node, "failed", ctx.attempt, poll),
+                  refusal: "dispatch_failed",
+                  errorMessage: result.message,
+                });
+                throw new Error(result.message);
+              }
               if (result.kind === "pending") {
                 await dispatcher.recordEvent(
                   baseEvent(node, "waiting", ctx.attempt, poll),
