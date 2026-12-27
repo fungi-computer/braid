@@ -1,6 +1,7 @@
 import { nodeGitAccessListSchema, runCeilingSchema } from "./run-ceiling.js";
 import {
   hostActorSchema,
+  type AppMethodCallContext,
   type HostActor,
 } from "@fungi.computer/puffball/app-method-runtime";
 import * as S from "effect/Schema";
@@ -107,6 +108,22 @@ export const workflowRunInitiatorSchema = S.Union([
   workflowKeyInitiatorSchema,
 ]);
 export type WorkflowRunInitiator = typeof workflowRunInitiatorSchema.Type;
+/**
+ * Knowing a run's id is no authority for a repository-scoped key: its input and
+ * output may come from repositories the key did not choose, so it reads and
+ * cancels only the runs it started. Every other caller keeps the host's rules.
+ */
+export function callerMayReachRun(
+  caller: Pick<AppMethodCallContext, "actor" | "repositoryScope">,
+  run: Readonly<{ initiatedBy: WorkflowRunInitiator }>,
+): boolean {
+  if (caller.actor.kind !== "team-key" || caller.repositoryScope === undefined)
+    return true;
+  return (
+    run.initiatedBy.kind === "key" &&
+    run.initiatedBy.keyId === caller.actor.keyId
+  );
+}
 /** The Agent Session stays host-side; a listing names only the Agent/key and its grantor. */
 export function wireRunInitiator(
   initiatedBy: WorkflowRunInitiator,

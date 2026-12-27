@@ -1,5 +1,22 @@
 # @fungi.computer/braid
 
+## 0.10.6
+
+### Patch Changes
+
+- Changes since 0.10.5:
+
+  - fix(oyster): a scoped key reaches only its own runs and one failing repo
+    list is named
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.55.0
+  - @fungi.computer/gills@0.4.3
+  - @fungi.computer/puffball@0.29.1
+  - @fungi.computer/mycelium@0.6.41
+
 ## 0.10.5
 
 ### Patch Changes
