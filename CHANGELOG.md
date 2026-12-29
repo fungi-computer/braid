@@ -1,5 +1,22 @@
 # @fungi.computer/braid
 
+## 0.10.17
+
+### Patch Changes
+
+- Changes since 0.10.16:
+
+  - fix(oyster): say which Git permission local Oyster refused, and where to
+    look
+  - fix(hub): let workflows only read Bonsai repositories for now
+  - fix(hub): let workflow jobs use git repositories inside installed apps
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.59.5
+  - @fungi.computer/puffball@0.30.4
+  - @fungi.computer/mycelium@0.6.46
+
 ## 0.10.16
 
 ### Patch Changes

@@ -4,6 +4,7 @@ import type { ExecutionPlan } from "../index.js";
 import type { HostActor } from "@fungi.computer/puffball/app-method-runtime";
 import type { RunAuthority, WorkflowCatalogEntry } from "./ports.js";
 import type { RunCeiling } from "./run-ceiling.js";
+import type { WorkflowGitRefusal } from "./capture.js";
 import { runCeilingSchema } from "./run-ceiling.js";
 import * as S from "effect/Schema";
 import * as Result from "effect/Result";
@@ -72,7 +73,7 @@ export type WorkflowRunAuthorityPorts = Readonly<{
     preparation: WorkflowRunPreparation,
     actor: Extract<HostActor, { kind: "member" }>,
     member: WorkflowRunMember,
-  ): Promise<RunCeiling | null>;
+  ): Promise<RunCeiling | Readonly<{ refusedGit: WorkflowGitRefusal }> | null>;
   denied(): Error;
 }>;
 
@@ -174,6 +175,12 @@ export function createWorkflowRunAuthority(
         memberId: memberId(preparation),
       };
       const captured = await ports.capture(preparation, actor, admitted);
+      if (captured !== null && "refusedGit" in captured)
+        return {
+          kind: "refused",
+          code: "not_granted",
+          git: captured.refusedGit,
+        };
       const decoded = S.decodeUnknownResult(runCeilingSchema, {
         onExcessProperty: "error",
       })(captured);

@@ -26,6 +26,10 @@ import {
 } from "./run-ceiling.js";
 import { compileForMember } from "./graph-start.js";
 import {
+  workflowGitRefusalIssue,
+  workflowGitRefusalReason,
+} from "./capture.js";
+import {
   workflowRunDeliverySchema,
   type WorkflowRunDelivery,
 } from "./graph-contract.js";
@@ -333,7 +337,16 @@ export function createTeamWorkflowTriggers(options: {
           if (cause instanceof Error && options.errors.isDenied(cause))
             return {
               kind: "refused" as const,
-              reason: `You do not have Git ${scope} access to ${repository}`,
+              reason: workflowGitRefusalIssue(
+                {
+                  nodeId: node.id,
+                  step: node.title ?? node.id,
+                  repository: resolved.repository,
+                  scope,
+                  reason: workflowGitRefusalReason(cause),
+                },
+                entries,
+              ).message,
             };
           throw cause;
         }

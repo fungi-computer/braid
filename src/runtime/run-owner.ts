@@ -13,6 +13,7 @@ import {
 import type { WatchdogSqliteOwner } from "@fungi.computer/watchdog";
 import { canonicalJson, contentDigest } from "../index.js";
 import { createTriggerPlans } from "./trigger-plans.js";
+import { workflowGitRefusalIssue } from "./capture.js";
 import {
   preparationFromRun,
   type WorkflowRunAuthority,
@@ -163,17 +164,23 @@ export function createTeamWorkflowRuns(options: {
     if (delivery !== undefined && libraryInstallationId === undefined)
       throw options.errors.app("invalid");
   };
-  const captureGraph = async (preparation: WorkflowRunPreparation) => {
+  /** A refused repository answers as an issue the caller can print. */
+  const captureGraph = async (
+    preparation: WorkflowRunPreparation,
+    entries: readonly WorkflowCatalogEntry[],
+  ) => {
     if (options.admission() !== "active") throw options.errors.suspended();
     const admitted = await options.authority.resolve(preparation);
     const memberId =
       preparation.initiatedBy.kind === "member"
         ? preparation.initiatedBy.memberId
         : preparation.initiatedBy.grantorMemberId;
+    if (admitted.kind === "refused" && admitted.git !== undefined)
+      return { issue: workflowGitRefusalIssue(admitted.git, entries) };
     if (admitted.kind !== "admitted" || admitted.actor.memberId !== memberId)
       throw options.errors.app("denied");
     if (options.admission() !== "active") throw options.errors.suspended();
-    return admitted.ceiling;
+    return { ceiling: admitted.ceiling };
   };
   const startCompiled = (
     preparation: WorkflowRunPreparation,
@@ -393,7 +400,10 @@ export function createTeamWorkflowRuns(options: {
       };
       if (libraryInstallationId !== undefined)
         preparation = { ...preparation, libraryInstallationId };
-      const ceiling = await captureGraph(preparation);
+      const captured = await captureGraph(preparation, entries);
+      if ("issue" in captured)
+        return { kind: "invalid" as const, issues: [captured.issue] };
+      const { ceiling } = captured;
       let run: GraphRun = {
         ...request,
         plan: compiled.plan,
@@ -559,7 +569,24 @@ export function createTeamWorkflowRuns(options: {
       };
       if (libraryInstallationId !== undefined)
         preparation = { ...preparation, libraryInstallationId };
-      const ceiling = await captureGraph(preparation);
+      const captured = await captureGraph(preparation, entries);
+      if ("issue" in captured)
+        return { kind: "invalid" as const, issues: [captured.issue] };
+      const { ceiling } = captured;
+      // Git passes are issued to published runs only: a test would run bare.
+      const git =
+        request.test === undefined ? undefined : ceiling.nodeGitAccess.at(0);
+      if (git !== undefined)
+        return {
+          kind: "invalid" as const,
+          issues: [
+            {
+              code: "binding" as const,
+              node: git.nodeId,
+              message: `"${git.nodeId}" uses Git, which test runs don't have yet. Publish the workflow, then run it.`,
+            },
+          ],
+        };
       if (
         publication !== undefined &&
         !publisherGranted(
@@ -667,7 +694,10 @@ export function createTeamWorkflowRuns(options: {
       };
       if (triggerRepository !== undefined)
         preparation = { ...preparation, triggerRepository };
-      const ceiling = await captureGraph(preparation);
+      const captured = await captureGraph(preparation, entries);
+      if ("issue" in captured)
+        return { kind: "refused" as const, reason: captured.issue.message };
+      const { ceiling } = captured;
       if (
         !publisherGranted(
           await options.catalog(binding.armedBy),

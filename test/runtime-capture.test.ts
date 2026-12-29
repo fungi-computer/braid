@@ -287,7 +287,15 @@ it("refuses missing human/Computer or node/Git authority without a captured defa
   }
   expect(git).not.toHaveBeenCalled();
   git.mockResolvedValueOnce(false);
-  expect(await capture(prepared, actor, member)).toBeNull();
+  expect(await capture(prepared, actor, member)).toEqual({
+    refusedGit: {
+      nodeId: "save",
+      step: "save",
+      repository: { kind: "team-source", repository: "project" },
+      scope: "write",
+      reason: "no_access",
+    },
+  });
 });
 
 it("narrows a read node's real broader admission to read operations and Git read", async () => {
@@ -317,7 +325,9 @@ it("narrows a read node's real broader admission to read operations and Git read
     actor,
     member,
   );
-  expect(captured?.nodes).toEqual([
+  if (captured === null || "refusedGit" in captured)
+    throw new Error("Expected a ceiling");
+  expect(captured.nodes).toEqual([
     {
       nodeId: "save",
       level: "read",
@@ -484,12 +494,15 @@ it("starts a cached Save with its armed Team-source binding only inside the curr
       },
     ]);
     gitAllowed = false;
-    await expect(
-      restored.startCachedGraph(binding, {
+    expect(
+      await restored.startCachedGraph(binding, {
         requestId: "revoked-save",
         input: {},
       }),
-    ).rejects.toThrow("denied");
+    ).toEqual({
+      kind: "refused",
+      reason: `"save" can't push to project: you don't have Git write access to it. Ask the Team's owner or an admin to check your role in Settings, Team, Members.`,
+    });
     const revoked = await runtime.memberRunIdentity(
       "team-a",
       "human-a",

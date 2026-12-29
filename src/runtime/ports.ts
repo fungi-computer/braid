@@ -91,7 +91,12 @@ export type RunAuthority<Initiator, Ceiling> = Readonly<{
         >;
         ceiling: Ceiling;
       }>
-    | Readonly<{ kind: "refused"; code: "not_granted" | "revoked" }>
+    | Readonly<{
+        kind: "refused";
+        code: "not_granted" | "revoked";
+        /** Set when one step's repository is what was refused. */
+        git?: import("./capture.js").WorkflowGitRefusal;
+      }>
   >;
   stillAttached(initiator: Initiator): Promise<boolean>;
 }>;

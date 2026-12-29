@@ -186,6 +186,8 @@ export function createWorkflowEventRouter(options: {
       );
       for (const record of records) {
         if (record.appId !== fact.appId || record.state !== "active") continue;
+        // A Workflow's own push never starts it again.
+        if (record.workflowId === fact.gitSource?.writerWorkflowId) continue;
         const result = await options.triggers.fire(
           armedWorkflowTriggerSchema.strip().parse(record),
           canonicalJson([

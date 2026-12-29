@@ -8,7 +8,7 @@ import {
   appBackendBindingsSchema,
   appCapabilityIdSchema,
 } from "@fungi.computer/puffball/app";
-import type { Node } from "../index.js";
+import type { Issue, Node } from "../index.js";
 import { gitAccessScope, resolveGitAccess } from "../git-access.js";
 import {
   resolveWorkflowNodeTarget,
@@ -36,6 +36,80 @@ export function workflowMethodRequiresComputer(
   );
 }
 
+const gitRefusalReason = S.Literals([
+  "permission_off",
+  "release_cannot",
+  "repository_missing",
+  "app_unavailable",
+  "owner_required",
+  "no_access",
+  "writes_unavailable",
+]);
+/** Why a host refused one repository: a closed set, never free text. */
+export type WorkflowGitRefusalReason = typeof gitRefusalReason.Type;
+const gitRefusalCause = S.decodeUnknownOption(
+  S.Struct({ reason: gitRefusalReason }),
+);
+/** The reason a host's typed refusal carries; an unnamed refusal has no access. */
+export function workflowGitRefusalReason(
+  cause: unknown,
+): WorkflowGitRefusalReason {
+  const named = gitRefusalCause(cause);
+  return Option.isSome(named) ? named.value.reason : "no_access";
+}
+
+/** The one step and repository a start was refused for. */
+export type WorkflowGitRefusal = Readonly<{
+  nodeId: string;
+  graphId?: string;
+  /** The step as its author named it, else its id. */
+  step: string;
+  repository: RepositoryRef;
+  scope: "read" | "write";
+  reason: WorkflowGitRefusalReason;
+}>;
+
+/**
+ * The refusal in plain words: the step, the repository, what was refused and
+ * where a person reviews it. Every host and trigger says it the same way.
+ */
+export function workflowGitRefusalIssue(
+  refusal: WorkflowGitRefusal,
+  apps: readonly Readonly<{ installationId: string; displayName: string }>[],
+): Issue {
+  const { repository, scope } = refusal;
+  const installationId =
+    repository.kind === "installation" ? repository.installationId : null;
+  const app =
+    installationId === null
+      ? "the Team's source repositories"
+      : (apps.find((entry) => entry.installationId === installationId)
+          ?.displayName ?? "its App");
+  const review = `Review it in Settings, App permissions, ${app}.`;
+  const why = {
+    writes_unavailable: `Workflows can't write to ${app} repositories yet. ${review}`,
+    permission_off: `${app} doesn't have "Use Git repositories". ${review}`,
+    release_cannot: `this release of ${app} offers Workflows no Git ${scope}. Update ${app}, then run it again.`,
+    repository_missing:
+      installationId === null
+        ? "the Team has no source repository with that name."
+        : `${app} has no repository with that name. Check the name in ${app}.`,
+    app_unavailable: `${app} isn't available to you right now. ${review}`,
+    owner_required:
+      "only the Team's owner and admins can. Ask one of them to run it.",
+    no_access: `you don't have Git ${scope} access to it${installationId === null ? "" : ` in ${app}`}. Ask the Team's owner or an admin to check your role in Settings, Team, Members.`,
+  } satisfies Record<WorkflowGitRefusalReason, string>;
+  const action = scope === "read" ? "can't read" : "can't push to";
+  const issue = {
+    code: "binding" as const,
+    node: refusal.nodeId,
+    message: `"${refusal.step}" ${action} ${repository.repository}: ${why[refusal.reason]}`,
+  };
+  return refusal.graphId === undefined
+    ? issue
+    : { ...issue, graph: refusal.graphId };
+}
+
 /** Hosts provide their existing live human admission, never the compiled catalog as a grant. */
 export type WorkflowCeilingCapturePorts = Readonly<{
   node(
@@ -48,7 +122,8 @@ export type WorkflowCeilingCapturePorts = Readonly<{
     member: WorkflowRunMember,
     repository: RepositoryRef,
     scope: "read" | "write",
-  ): Promise<boolean>;
+    /** `false` refuses without naming why. */
+  ): Promise<boolean | WorkflowGitRefusalReason>;
 }>;
 
 /** Assemble the start ceiling from real host admissions; minting and invocation stay outside capture. */
@@ -64,6 +139,7 @@ export function createWorkflowCeilingCapture(
     if (actor.memberId !== human) return null;
     const nodes: RunCeiling["nodes"][number][] = [];
     const nodeGitAccess: RunCeiling["nodeGitAccess"][number][] = [];
+    let refusedGit: WorkflowGitRefusal | undefined;
     const captureGraph = async (
       graphId: string | undefined,
       graphNodes: readonly Node[],
@@ -143,22 +219,40 @@ export function createWorkflowCeilingCapture(
             gitAccess === null || gitAccessScope(gitAccess) === "read"
               ? "read"
               : level;
-          if (
-            gitAccess === null ||
-            !(await ports.git(actor, member, gitAccess.repository, scope))
-          )
+          if (gitAccess === null) return false;
+          const granted = await ports.git(
+            actor,
+            member,
+            gitAccess.repository,
+            scope,
+          );
+          if (granted !== true) {
+            const refusal = {
+              ...coordinates,
+              step: node.title ?? node.id,
+              repository: gitAccess.repository,
+              scope,
+              reason: granted === false ? ("no_access" as const) : granted,
+            };
+            refusedGit = refusal;
             return false;
+          }
           nodeGitAccess.push({ ...coordinates, gitAccess });
         }
       }
       return true;
     };
-    if (!(await captureGraph(undefined, preparation.plan.definition.nodes)))
-      return null;
-    for (const [graphId, graph] of Object.entries(
-      preparation.plan.definition.subgraphs ?? {},
-    ))
-      if (!(await captureGraph(graphId, graph.nodes))) return null;
+    const captureAll = async (): Promise<boolean> => {
+      if (!(await captureGraph(undefined, preparation.plan.definition.nodes)))
+        return false;
+      for (const [graphId, graph] of Object.entries(
+        preparation.plan.definition.subgraphs ?? {},
+      ))
+        if (!(await captureGraph(graphId, graph.nodes))) return false;
+      return true;
+    };
+    if (!(await captureAll()))
+      return refusedGit === undefined ? null : { refusedGit };
     const decoded = S.decodeUnknownOption(runCeilingSchema)(
       { nodes, nodeGitAccess },
       { onExcessProperty: "error" },
