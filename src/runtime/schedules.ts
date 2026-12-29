@@ -25,6 +25,7 @@ import {
   type ArmedWorkflowTrigger,
   type createTeamWorkflowTriggers,
 } from "./trigger-owner.js";
+import { unattendedPushRefusal } from "./capture.js";
 import { storedTriggerRows } from "./stored-trigger-rows.js";
 
 /** Installation-scoped keyset read; the default and ceiling bound one reply. */
@@ -106,6 +107,7 @@ export function createWorkflowSchedules(options: {
       target: WorkflowTriggerTarget,
       computerId: string,
       installationAuthority: WorkflowInstallationAuthority,
+      armedByStep = false,
     ) {
       await options.authorize(armer.armedBy, target.installationId);
       const armed = await options.triggers.arm(
@@ -113,6 +115,7 @@ export function createWorkflowSchedules(options: {
         target,
         computerId,
         installationAuthority,
+        armedByStep,
       );
       if (armed.kind === "refused") return armed;
       if (armed.trigger.on !== "schedule")
@@ -214,6 +217,8 @@ export function createWorkflowSchedules(options: {
       principal: WorkflowTriggerPrincipal,
       installationId: string,
       scheduleId: string,
+      /** The host's fact that a workflow step, not the member, resumes it. */
+      resumedByStep = false,
     ) {
       await options.authorize(
         workflowTriggerPrincipalMember(principal),
@@ -226,6 +231,13 @@ export function createWorkflowSchedules(options: {
         record.state !== "paused"
       )
         return { kind: "not_found" as const };
+      // A member's pause of a pushing trigger is theirs alone to lift.
+      const unattended =
+        resumedByStep && record.nodeGitAccess
+          ? unattendedPushRefusal({ nodeGitAccess: record.nodeGitAccess }, [])
+          : null;
+      if (unattended !== null)
+        return { kind: "refused" as const, reason: unattended.message };
       // A trigger that can never fire again says so instead of pausing again.
       const refusal = options.triggers.refusal(bindingOf(record));
       if (refusal !== null)

@@ -1,5 +1,23 @@
 # @fungi.computer/braid
 
+## 0.11.0
+
+### Minor Changes
+
+- Changes since 0.10.17:
+
+  - fix(hub): name the Workflow in a push-loop notice and repeat it daily
+  - fix(hub): close the gaps in Workflow pushes to Bonsai
+  - feat(hub): let your own workflows push to Bonsai repositories
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.60.0
+  - @fungi.computer/puffball@0.30.5
+  - @fungi.computer/mycelium@0.6.47
+
 ## 0.10.17
 
 ### Patch Changes

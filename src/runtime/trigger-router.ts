@@ -28,6 +28,31 @@ const recordSchema = armedWorkflowTriggerSchema.extend({
   lastError: z.string().nullable(),
 });
 
+/** Runs one trigger may start from Workflow pushes in an hour before a notice. */
+export const workflowChainRunsPerHour = 30;
+const HOUR = 60 * 60 * 1000;
+
+/** One trigger that workflow pushes keep starting; ids and counts only. */
+export type WorkflowChainNotice = Readonly<{
+  installationId: string;
+  workflowId: string;
+  triggerId: string;
+  eventTriggerId: string;
+  runs: number;
+  /** The run this push just started, whose plan names the Workflow. */
+  runId: string;
+}>;
+
+export type WorkflowChainPorts = Readonly<{
+  /** The published Workflow a run belongs to, as the run owner stored it. */
+  publication(
+    runId: string,
+  ): Readonly<{ installationId: string; workflowId: string }> | undefined;
+  /** Tell the owner; the host keeps one notice per trigger. Never a cap. */
+  notify(notice: WorkflowChainNotice): Promise<void>;
+  now(): number;
+}>;
+
 /** The Team's one App-event index; admission and execution belong to the shared trigger owner. */
 export function createWorkflowEventRouter(options: {
   sql: WatchdogSqliteOwner["sql"];
@@ -35,6 +60,8 @@ export function createWorkflowEventRouter(options: {
   teamId(): string;
   commit<A>(body: () => A): Promise<A>;
   authorize(memberId: string, installationId: string): Promise<void>;
+  /** Present where Workflows push: what tells a push's own run apart. */
+  chains?: WorkflowChainPorts;
 }) {
   const { sql } = options;
   sql.exec(`CREATE TABLE IF NOT EXISTS hub_workflow_event_triggers (
@@ -42,6 +69,23 @@ export function createWorkflowEventRouter(options: {
   ) STRICT`);
   sql.exec(`CREATE INDEX IF NOT EXISTS hub_workflow_event_trigger_source
     ON hub_workflow_event_triggers(json_extract(record,'$.emitterInstallationId'),json_extract(record,'$.event'))`);
+  const chains = options.chains;
+  if (chains)
+    sql.exec(`CREATE TABLE IF NOT EXISTS hub_workflow_chain_runs (
+      id TEXT PRIMARY KEY, window_start INTEGER NOT NULL, runs INTEGER NOT NULL
+    ) STRICT`);
+  /** Count one workflow-caused run of a trigger in the current hour. */
+  const countChained = (id: string) => {
+    const window = Math.floor((chains?.now() ?? 0) / HOUR) * HOUR;
+    const [row] = sql
+      .exec(
+        "INSERT INTO hub_workflow_chain_runs(id,window_start,runs) VALUES(?,?,1) ON CONFLICT(id) DO UPDATE SET runs=CASE WHEN window_start=excluded.window_start THEN runs+1 ELSE 1 END,window_start=excluded.window_start RETURNING runs",
+        id,
+        window,
+      )
+      .toArray();
+    return z.object({ runs: z.number() }).parse(row).runs;
+  };
   const rows = storedTriggerRows(sql, {
     table: "hub_workflow_event_triggers",
     key: "id",
@@ -60,6 +104,7 @@ export function createWorkflowEventRouter(options: {
       target: WorkflowTriggerTarget,
       computerId: string,
       installationAuthority: WorkflowInstallationAuthority,
+      armedByStep = false,
     ) {
       await options.authorize(armer.armedBy, target.installationId);
       const armed = await options.triggers.arm(
@@ -67,6 +112,7 @@ export function createWorkflowEventRouter(options: {
         target,
         computerId,
         installationAuthority,
+        armedByStep,
       );
       if (armed.kind === "refused") return armed;
       if (armed.trigger.on !== "event")
@@ -184,10 +230,18 @@ export function createWorkflowEventRouter(options: {
           )
           .toArray(),
       );
+      const writerRun = fact.gitSource?.writerRunId;
+      const writer =
+        writerRun === undefined ? undefined : chains?.publication(writerRun);
       for (const record of records) {
         if (record.appId !== fact.appId || record.state !== "active") continue;
-        // A Workflow's own push never starts it again.
-        if (record.workflowId === fact.gitSource?.writerWorkflowId) continue;
+        // A Workflow's own push never starts it again. Two libraries may name
+        // a Workflow alike, so the library is part of which one it is.
+        if (
+          record.installationId === writer?.installationId &&
+          record.workflowId === writer.workflowId
+        )
+          continue;
         const result = await options.triggers.fire(
           armedWorkflowTriggerSchema.strip().parse(record),
           canonicalJson([
@@ -198,6 +252,18 @@ export function createWorkflowEventRouter(options: {
           ]),
           { payload: fact.payload, eventId: fact.eventId },
         );
+        if (writer !== undefined && result.kind === "started") {
+          const runs = await options.commit(() => countChained(record.id));
+          if (runs > workflowChainRunsPerHour)
+            await chains?.notify({
+              installationId: record.installationId,
+              workflowId: record.workflowId,
+              triggerId: record.triggerId,
+              eventTriggerId: record.id,
+              runs,
+              runId: result.runId,
+            });
+        }
         if (result.kind === "refused") {
           await options.commit(() => {
             // A concurrent disarm or re-arm owns the newer record.

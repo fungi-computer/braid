@@ -43,7 +43,7 @@ const gitRefusalReason = S.Literals([
   "app_unavailable",
   "owner_required",
   "no_access",
-  "writes_unavailable",
+  "unattended_start",
 ]);
 /** Why a host refused one repository: a closed set, never free text. */
 export type WorkflowGitRefusalReason = typeof gitRefusalReason.Type;
@@ -87,7 +87,8 @@ export function workflowGitRefusalIssue(
           ?.displayName ?? "its App");
   const review = `Review it in Settings, App permissions, ${app}.`;
   const why = {
-    writes_unavailable: `Workflows can't write to ${app} repositories yet. ${review}`,
+    unattended_start:
+      "only a run you start, or a trigger you turn on, can push as you.",
     permission_off: `${app} doesn't have "Use Git repositories". ${review}`,
     release_cannot: `this release of ${app} offers Workflows no Git ${scope}. Update ${app}, then run it again.`,
     repository_missing:
@@ -108,6 +109,35 @@ export function workflowGitRefusalIssue(
   return refusal.graphId === undefined
     ? issue
     : { ...issue, graph: refusal.graphId };
+}
+
+/**
+ * A push to an installed App's repository acts as the member, so a run a step
+ * started and a trigger an Agent armed hold none. Agents push only to their
+ * own fork.
+ */
+export function unattendedPushRefusal(
+  ceiling: Pick<RunCeiling, "nodeGitAccess">,
+  apps: Parameters<typeof workflowGitRefusalIssue>[1],
+): Issue | null {
+  const write = ceiling.nodeGitAccess.find(
+    ({ gitAccess }) =>
+      gitAccess.repository.kind === "installation" && "branches" in gitAccess,
+  );
+  if (write === undefined) return null;
+  const refusal: WorkflowGitRefusal = {
+    nodeId: write.nodeId,
+    step: write.nodeId,
+    repository: write.gitAccess.repository,
+    scope: "write",
+    reason: "unattended_start",
+  };
+  return workflowGitRefusalIssue(
+    write.graphId === undefined
+      ? refusal
+      : { ...refusal, graphId: write.graphId },
+    apps,
+  );
 }
 
 /** Hosts provide their existing live human admission, never the compiled catalog as a grant. */

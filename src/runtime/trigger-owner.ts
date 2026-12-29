@@ -28,6 +28,7 @@ import { compileForMember } from "./graph-start.js";
 import {
   workflowGitRefusalIssue,
   workflowGitRefusalReason,
+  unattendedPushRefusal,
 } from "./capture.js";
 import {
   workflowRunDeliverySchema,
@@ -171,6 +172,8 @@ const mappingRefusal = (
 /** Published provenance and current member authority shared by every trigger kind. */
 export function createTeamWorkflowTriggers(options: {
   runs: WorkflowTriggerRunPorts;
+  /** As on the run owner: a step or an Agent arms no push to an App. */
+  attendedMemberPush?: true;
   published: PublishedDefinitionPort<WorkflowPublicationContext>;
   errors: WorkflowErrorPort;
   /** Host-resolved installation GIT; rechecks membership and workflow.run on every call. */
@@ -225,6 +228,8 @@ export function createTeamWorkflowTriggers(options: {
     raw: WorkflowTriggerTarget,
     computerId: string,
     rawAuthority: WorkflowInstallationAuthority,
+    /** The host's fact that a workflow step, not the member, is arming. */
+    armedByStep = false,
   ) {
     const target = workflowTriggerTargetSchema.parse(raw);
     const installationAuthority =
@@ -351,6 +356,12 @@ export function createTeamWorkflowTriggers(options: {
           throw cause;
         }
         const entry = { nodeId: node.id, gitAccess: resolved };
+        const unattended =
+          options.attendedMemberPush && (armedByStep || armer.armedVia !== null)
+            ? unattendedPushRefusal({ nodeGitAccess: [entry] }, entries)
+            : null;
+        if (unattended !== null)
+          return { kind: "refused" as const, reason: unattended.message };
         nodeGitAccess.push(
           graphId === undefined ? entry : { ...entry, graphId },
         );

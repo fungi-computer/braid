@@ -13,7 +13,7 @@ import {
 import type { WatchdogSqliteOwner } from "@fungi.computer/watchdog";
 import { canonicalJson, contentDigest } from "../index.js";
 import { createTriggerPlans } from "./trigger-plans.js";
-import { workflowGitRefusalIssue } from "./capture.js";
+import { unattendedPushRefusal, workflowGitRefusalIssue } from "./capture.js";
 import {
   preparationFromRun,
   type WorkflowRunAuthority,
@@ -100,6 +100,12 @@ export function createTeamWorkflowRuns(options: {
   sql: WatchdogSqliteOwner["sql"];
   transactionSync: <T>(body: () => T) => T;
   teamId: () => string;
+  /**
+   * Set by a host where a push to an installed App's repository spends the
+   * member's own name: only a run the member starts, or a trigger they turn on
+   * themselves, may hold that access.
+   */
+  attendedMemberPush?: true;
   /** Host-owned wall clock; deterministic native journeys may supply their clock. */
   now?: () => number;
   admission: () => "active" | "suspended";
@@ -515,6 +521,8 @@ export function createTeamWorkflowRuns(options: {
       raw: GraphStartRequest,
       computerId: string | null,
       libraryInstallationId?: string,
+      /** The host's fact that a workflow step, not the member, starts this. */
+      startedByStep = false,
     ) {
       const request = S.decodeUnknownSync(graphStartRequestSchema)(raw, {
         onExcessProperty: "error",
@@ -573,6 +581,12 @@ export function createTeamWorkflowRuns(options: {
       if ("issue" in captured)
         return { kind: "invalid" as const, issues: [captured.issue] };
       const { ceiling } = captured;
+      const unattended =
+        startedByStep && options.attendedMemberPush
+          ? unattendedPushRefusal(ceiling, entries)
+          : null;
+      if (unattended !== null)
+        return { kind: "invalid" as const, issues: [unattended] };
       // Git passes are issued to published runs only: a test would run bare.
       const git =
         request.test === undefined ? undefined : ceiling.nodeGitAccess.at(0);
@@ -698,6 +712,12 @@ export function createTeamWorkflowRuns(options: {
       if ("issue" in captured)
         return { kind: "refused" as const, reason: captured.issue.message };
       const { ceiling } = captured;
+      const unattended =
+        binding.armedVia === null || !options.attendedMemberPush
+          ? null
+          : unattendedPushRefusal(ceiling, entries);
+      if (unattended !== null)
+        return { kind: "refused" as const, reason: unattended.message };
       if (
         !publisherGranted(
           await options.catalog(binding.armedBy),
