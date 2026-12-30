@@ -1,5 +1,11 @@
 # @fungi.computer/braid
 
+## 0.11.2
+
+### Patch Changes
+
+- @fungi.computer/mycelium@0.6.49
+
 ## 0.11.1
 
 ### Patch Changes
