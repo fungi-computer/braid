@@ -81,6 +81,21 @@ export const workflowRunDeliverySchema = S.Struct({
   sessionId: id,
 });
 export type WorkflowRunDelivery = typeof workflowRunDeliverySchema.Type;
+/**
+ * A stored delivery may also name the work that asked for the report, so the
+ * report keeps that work's limits. Only a host writes it; a client never
+ * sends it, and a delivery stored without it is read as before.
+ */
+export const storedRunDeliverySchema = S.Struct({
+  ...workflowRunDeliverySchema.fields,
+  originWorks: S.optionalKey(
+    S.Array(S.NullOr(S.Struct({ sessionId: id, commandId: id }))).check(
+      S.isMinLength(1),
+      S.isMaxLength(128),
+    ),
+  ),
+});
+export type StoredRunDelivery = typeof storedRunDeliverySchema.Type;
 /** The member who started or armed the run, or the Agent Session that did. */
 export const workflowMemberInitiatorSchema = S.Struct({
   kind: S.Literal("member"),
@@ -169,7 +184,7 @@ export const graphRunSchema = S.Struct({
   trigger: S.optionalKey(graphTriggerProvenanceSchema),
   publication: S.optionalKey(graphPublicationSchema),
   test: S.optionalKey(graphTestSchema),
-  delivery: S.optionalKey(workflowRunDeliverySchema),
+  delivery: S.optionalKey(storedRunDeliverySchema),
   /** Recorded once, from the admitted preparation; never recomputed later. */
   source: workflowRunSourceSchema,
   initiatedBy: workflowRunInitiatorSchema,

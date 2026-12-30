@@ -31,8 +31,8 @@ import {
   unattendedPushRefusal,
 } from "./capture.js";
 import {
-  workflowRunDeliverySchema,
-  type WorkflowRunDelivery,
+  storedRunDeliverySchema,
+  type StoredRunDelivery,
 } from "./graph-contract.js";
 import {
   captureWorkflowArming,
@@ -59,7 +59,7 @@ export const workflowTriggerTargetSchema = z.strictObject({
   bindings: bindingsSelectionSchema,
   /** Every run this trigger starts reports its ending to this Agent Session. */
   delivery: z
-    .custom<WorkflowRunDelivery>(S.is(workflowRunDeliverySchema))
+    .custom<StoredRunDelivery>(S.is(storedRunDeliverySchema))
     .optional(),
 });
 /** The host frame's installation selection and verified artifact, pinned at arm time. */

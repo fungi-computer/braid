@@ -32,6 +32,7 @@ import {
   type GraphPublication,
   type GraphTest,
   type GraphTriggerProvenance,
+  workflowRunDeliverySchema,
   type WorkflowRunDelivery,
 } from "./graph-contract.js";
 import {
@@ -51,20 +52,24 @@ import {
   type GraphStartRequest,
 } from "./graph-start.js";
 /** The member can supply a plan, never stored authority or a captured ceiling. */
-export const memberCompiledGraphStartSchema = graphRunSchema.mapFields(
-  Struct.omit([
-    "teamId",
-    "actorId",
-    "trigger",
-    "publication",
-    "test",
-    "ceiling",
-    "libraryInstallationId",
-    "source",
-    "initiatedBy",
-  ]),
-);
-
+export const memberCompiledGraphStartSchema = graphRunSchema
+  .mapFields(
+    Struct.omit([
+      "teamId",
+      "actorId",
+      "trigger",
+      "publication",
+      "test",
+      "ceiling",
+      "libraryInstallationId",
+      "source",
+      "initiatedBy",
+    ]),
+  )
+  // The stored delivery's asking work is the host's to write.
+  .mapFields(
+    Struct.assign({ delivery: S.optionalKey(workflowRunDeliverySchema) }),
+  );
 const publisherGranted = (
   entries: readonly WorkflowCatalogEntry[],
   installationId: string,

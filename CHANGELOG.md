@@ -1,5 +1,19 @@
 # @fungi.computer/braid
 
+## 0.11.5
+
+### Patch Changes
+
+- Changes since 0.11.4:
+
+  - fix(oyster): carry the asking work with a workflow report an Agent asked for
+  - fix(oyster): read the asking work on a workflow report
+
+- Updated dependencies
+- Updated dependencies
+  - @fungi.computer/agar@0.62.0
+  - @fungi.computer/mycelium@0.6.52
+
 ## 0.11.4
 
 ### Patch Changes

@@ -25,6 +25,13 @@ export type GraphReviewer = {
   readonly isOwner: boolean;
 };
 /** The durable state of every Workflow run: runs, node events, reviews and outcomes. */
+/** A run as its requester described it. */
+function asked(run: GraphRun): GraphRun {
+  if (run.delivery === undefined) return run;
+  const { agentId, sessionId } = run.delivery;
+  return { ...run, delivery: { agentId, sessionId } };
+}
+
 export function createGraphWorkflowRuns(options: {
   sql: WatchdogSqliteOwner["sql"];
   transactionSync: <T>(body: () => T) => T;
@@ -97,7 +104,9 @@ export function createGraphWorkflowRuns(options: {
         const prior = S.decodeUnknownSync(graphRunSchema)(
           JSON.parse(S.decodeUnknownSync(rowSchema)(row).record),
         );
-        return canonicalJson(prior) === canonicalJson(run)
+        // Which command asked is not part of what was asked: a repeated
+        // request is the same run, and keeps the first asker's limits.
+        return canonicalJson(asked(prior)) === canonicalJson(asked(run))
           ? "replay"
           : "conflict";
       }
