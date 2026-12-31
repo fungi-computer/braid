@@ -9,6 +9,8 @@ import {
   type NodeEvent,
   type GraphReview,
 } from "../index.js";
+import { graphRunStoreSchema } from "./graph-run-store-schema.js";
+
 const rowSchema = S.Struct({ record: S.String });
 const deliverySchema = S.Struct({
   runId: S.String,
@@ -37,22 +39,12 @@ export function createGraphWorkflowRuns(options: {
   transactionSync: <T>(body: () => T) => T;
 }) {
   const { sql } = options;
-  sql.exec(
-    `CREATE TABLE IF NOT EXISTS hub_graph_runs (run_id TEXT PRIMARY KEY,request_id TEXT NOT NULL UNIQUE,installation_id TEXT,workflow_id TEXT,actor_id TEXT NOT NULL,started_at INTEGER NOT NULL,record TEXT NOT NULL) STRICT`,
-  );
-  sql.exec(
-    `CREATE INDEX IF NOT EXISTS hub_graph_runs_listing ON hub_graph_runs(installation_id, actor_id, started_at DESC, run_id DESC)`,
-  );
-  sql.exec(
-    `CREATE TABLE IF NOT EXISTS hub_graph_terminal_runs (run_id TEXT PRIMARY KEY REFERENCES hub_graph_runs(run_id), outcome TEXT NOT NULL CHECK(outcome IN ('terminal','cancelled'))) STRICT`,
-  );
+  sql.exec(graphRunStoreSchema.createHubGraphRuns);
+  sql.exec(graphRunStoreSchema.createHubGraphRunsListing);
+  sql.exec(graphRunStoreSchema.createHubGraphTerminalRuns);
   // The decoder forbids empty named graph ids; the empty SQL key names only the root.
-  sql.exec(
-    `CREATE TABLE IF NOT EXISTS hub_graph_node_events (run_id TEXT NOT NULL,graph_id TEXT NOT NULL,node_id TEXT NOT NULL,iteration TEXT NOT NULL,poll INTEGER NOT NULL,state TEXT NOT NULL,attempt INTEGER NOT NULL,record TEXT NOT NULL,PRIMARY KEY(run_id,graph_id,node_id,iteration,poll,state,attempt)) STRICT`,
-  );
-  sql.exec(
-    `CREATE TABLE IF NOT EXISTS workflow_graph_reviews (run_id TEXT NOT NULL,node_id TEXT NOT NULL,iteration TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('pending','answered','delivered','timed_out','closed')),record TEXT NOT NULL,delivery TEXT,opened_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,PRIMARY KEY(run_id,node_id,iteration)) STRICT`,
-  );
+  sql.exec(graphRunStoreSchema.createHubGraphNodeEvents);
+  sql.exec(graphRunStoreSchema.createWorkflowGraphReviews);
   const read = (runId: string): GraphRun | null => {
     const row = sql
       .exec("SELECT record FROM hub_graph_runs WHERE run_id=?", runId)

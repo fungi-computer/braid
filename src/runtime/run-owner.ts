@@ -51,6 +51,8 @@ import {
   memberRunIdentity,
   type GraphStartRequest,
 } from "./graph-start.js";
+import { runOwnerSchema } from "./run-owner-schema.js";
+
 /** The member can supply a plan, never stored authority or a captured ceiling. */
 export const memberCompiledGraphStartSchema = graphRunSchema
   .mapFields(
@@ -144,10 +146,7 @@ export function createTeamWorkflowRuns(options: {
   const { sql } = options;
   const graph = createGraphWorkflowRuns(options);
   const triggerReservations = createTriggerRunReservations(options);
-  sql.exec(`CREATE TABLE IF NOT EXISTS hub_workflow_run_cleanups (
-    run_id TEXT PRIMARY KEY REFERENCES hub_graph_runs(run_id), computer_id TEXT NOT NULL,
-    acknowledged INTEGER NOT NULL DEFAULT 0 CHECK(acknowledged IN (0,1))
-  ) STRICT`);
+  sql.exec(runOwnerSchema.createHubWorkflowRunCleanups);
   const triggerPlans = createTriggerPlans(sql);
   const admitGraphMember = async (
     memberId: string,
