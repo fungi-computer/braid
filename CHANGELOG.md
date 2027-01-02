@@ -1,5 +1,12 @@
 # @fungi.computer/braid
 
+## 0.11.19
+
+### Patch Changes
+
+- Updated dependencies
+  - @fungi.computer/mycelium@0.6.57
+
 ## 0.11.18
 
 ### Patch Changes
