@@ -1,5 +1,18 @@
 # @fungi.computer/braid
 
+## 0.11.21
+
+### Patch Changes
+
+- Changes since 0.11.20:
+
+  - fix(workflows): let the catalog readers take a method's served digests
+
+- Updated dependencies
+  - @fungi.computer/puffball@0.31.3
+  - @fungi.computer/agar@0.69.4
+  - @fungi.computer/mycelium@0.6.59
+
 ## 0.11.20
 
 ### Patch Changes

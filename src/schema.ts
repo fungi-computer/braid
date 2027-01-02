@@ -304,6 +304,13 @@ export const methodSchema = S.Struct({
   effect: S.Literals(["read", "write", "external"]),
   approval: S.Literals(["none", "queue", "simulate"]),
   requires: array(boundedString(80), 64),
+  /**
+   * Earlier digests of this same method that its App still answers for. No
+   * reader here uses it yet and nothing in this repository writes it: the
+   * readers only have to take a catalog that carries it instead of refusing
+   * the whole catalog or a retained plan.
+   */
+  serves: S.optionalKey(array(boundedString(128), 8)),
 });
 export const eventSchema = S.Struct({
   description: boundedString(1000),
